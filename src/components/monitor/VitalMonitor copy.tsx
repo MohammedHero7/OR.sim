@@ -1,0 +1,427 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Activity, Wind, Heart, Zap, Brain, Radio, Thermometer, Droplet, Gauge } from 'lucide-react';
+import { useSim } from '../../context/SimulationContext';
+import { getAlertLevel, getRhythmLabel } from '../../engine/physiologyEngine';
+import ECGCanvas from '../waveforms/ECGCanvas';
+import SpO2Canvas from '../waveforms/SpO2Canvas';
+import EtCO2Canvas from '../waveforms/EtCO2Canvas';
+import ABPCanvas from '../waveforms/ABPCanvas';
+
+interface ModuleSetup {
+  abp: boolean;
+  bis: boolean;
+  tof: boolean;
+  vent: boolean;
+  temp: boolean;
+  glucose: boolean;
+}
+
+function useContainerWidth(): [React.RefObject<HTMLDivElement>, number] {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(520);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    setW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+export default function VitalMonitor() {
+  const { patientState, nibpCycling, cycleNIBP } = useSim();
+  const s = patientState;
+  const alertLevel = getAlertLevel(s);
+  const [modules, setModules] = useState<ModuleSetup>({
+    abp: true, bis: true, tof: false, vent: true, temp: true, glucose: false,
+  });
+  const [showModuleMenu, setShowModuleMenu] = useState(false);
+  const [pulseBeat, setPulseBeat] = useState(false);
+
+  // Pulse heart-beat flash (driven by HR)
+  useEffect(() => {
+    if (!s.hr || s.isArrested) return;
+    const ms = Math.max(200, 60000 / s.hr);
+    const id = setInterval(() => setPulseBeat((b) => !b), ms / 2);
+    return () => clearInterval(id);
+  }, [s.hr, s.isArrested]);
+
+  const isCritical = alertLevel === 'critical';
+  const isWarning = alertLevel === 'warning';
+
+  const headerBg = isCritical
+    ? 'bg-red-900/40 border-red-500'
+    : isWarning
+    ? 'bg-yellow-900/30 border-yellow-500'
+    : 'border-gray-700';
+
+  const etco2Low = s.etco2 > 0 && s.etco2 < 28;
+  const etco2High = s.etco2 > 55;
+  const etco2Alert = etco2Low || etco2High;
+
+  return (
+    <div className="h-full bg-black flex flex-col font-mono text-white overflow-hidden relative">
+      {/* Header */}
+      <div className={`flex items-center justify-between px-3 py-1 border-b ${headerBg} bg-gray-900/60 flex-shrink-0`}>
+        <div className="flex items-center gap-2">
+          <div className={`w-2 h-2 rounded-full ${isCritical ? 'bg-red-500 animate-pulse' : isWarning ? 'bg-yellow-400 animate-pulse' : 'bg-green-500'}`} />
+          <span className="text-xs text-gray-400 uppercase tracking-widest">Patient Monitor</span>
+          <span className={`text-xs font-bold px-2 py-0.5 rounded ${isCritical ? 'bg-red-700 text-red-100 animate-pulse' : isWarning ? 'bg-yellow-700 text-yellow-100' : 'bg-green-900 text-green-400'}`}>
+            {isCritical ? '!!! CRITICAL !!!' : isWarning ? 'CAUTION' : 'STABLE'}
+          </span>
+          <span className="text-xs text-gray-500 hidden md:inline">Room 4 · Bed 1</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-400">
+            FiO2 <span className="text-cyan-300 font-bold">{Math.round(s.fio2 * 100)}%</span>
+          </span>
+          <span className="text-xs text-gray-500">
+            T: <span className={`font-bold ${s.temp > 38.3 ? 'text-red-400' : s.temp < 35.5 ? 'text-blue-300' : 'text-gray-300'}`}>{s.temp.toFixed(1)}°C</span>
+          </span>
+          <button
+            onClick={() => setShowModuleMenu(!showModuleMenu)}
+            className="text-xs text-gray-400 hover:text-white px-2 py-1 border border-gray-700 rounded hover:border-gray-500 transition-colors"
+          >
+            Modules
+          </button>
+        </div>
+      </div>
+
+      {/* Module menu */}
+      {showModuleMenu && (
+        <div className="absolute right-4 top-12 z-50 bg-gray-900 border border-gray-600 rounded-lg shadow-2xl p-3 w-56">
+          <p className="text-xs text-gray-400 mb-2 font-semibold uppercase">Optional Modules</p>
+          {([
+            ['abp', 'ABP (Arterial Line)'],
+            ['bis', 'BIS (EEG)'],
+            ['tof', 'TOF (Nerve Stim)'],
+            ['vent', 'Ventilator Paws'],
+            ['temp', 'Core Temperature'],
+            ['glucose', 'POC Glucose'],
+          ] as const).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2 cursor-pointer py-1 hover:text-white text-gray-300 text-xs">
+              <input
+                type="checkbox"
+                checked={modules[key]}
+                onChange={() => setModules((prev) => ({ ...prev, [key]: !prev[key] }))}
+                className="accent-green-400"
+              />
+              {label}
+            </label>
+          ))}
+          <button onClick={() => setShowModuleMenu(false)} className="mt-2 text-xs text-gray-500 hover:text-gray-300 w-full text-right">Close</button>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto">
+        {/* ECG */}
+        <TraceRow
+          icon={<Activity size={11} className="text-green-400" />}
+          label="ECG II"
+          labelColor="text-green-400"
+          numberColor={
+            s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea'
+              ? 'text-red-500 animate-pulse'
+              : s.hr < 50 || s.hr > 120
+              ? 'text-yellow-400'
+              : 'text-green-400'
+          }
+          numberSize={46}
+          value={s.hr === 0 || s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea' ? '---' : s.hr}
+          unit="bpm"
+          sub="HR"
+          accent={pulseBeat && s.hr > 0 ? <div className="w-1.5 h-1.5 rounded-full bg-green-400 shadow-[0_0_6px_#00ff41]" /> : null}
+          chips={[
+            {
+              label: getRhythmLabel(s.rhythm),
+              color:
+                s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea'
+                  ? 'bg-red-700 text-white animate-pulse'
+                  : s.rhythm !== 'nsr'
+                  ? 'bg-yellow-800 text-yellow-200'
+                  : 'text-green-600 bg-transparent',
+            },
+            ...(s.stSegment > 2 ? [{ label: `ST+${s.stSegment}mm`, color: 'bg-red-700 text-white animate-pulse' }] : []),
+          ]}
+          canvas={(w) => <ECGCanvas hr={s.hr} rhythm={s.rhythm} stSegment={s.stSegment} width={w} height={78} />}
+          height={78}
+        />
+
+        {/* SpO2 */}
+        <TraceRow
+          icon={<Heart size={11} className={pulseBeat ? 'text-cyan-200' : 'text-cyan-400'} />}
+          label="PLETH / SpO2"
+          labelColor="text-cyan-400"
+          numberColor={s.spo2 < 90 ? 'text-red-500 animate-pulse' : s.spo2 < 95 ? 'text-yellow-400' : 'text-cyan-400'}
+          numberSize={42}
+          value={s.spo2 < 1 ? '---' : Math.round(s.spo2)}
+          unit="%"
+          sub={`pulse ${s.hr}`}
+          canvas={(w) => <SpO2Canvas spo2={s.spo2} hr={s.hr} isApneic={s.isApneic} width={w} height={58} />}
+          height={58}
+        />
+
+        {/* EtCO2 */}
+        <TraceRow
+          icon={<Wind size={11} className="text-yellow-300" />}
+          label="CAPNO / EtCO2"
+          labelColor="text-yellow-300"
+          numberColor={etco2Alert ? 'text-red-400 animate-pulse' : 'text-yellow-300'}
+          numberSize={40}
+          value={s.etco2 === 0 ? '---' : Math.round(s.etco2)}
+          unit="mmHg"
+          sub={`RR ${s.rr}`}
+          chips={[
+            ...(etco2High ? [{ label: 'HIGH', color: 'bg-red-700 text-white animate-pulse' }] : []),
+            ...(etco2Low ? [{ label: 'LOW', color: 'bg-red-700 text-white animate-pulse' }] : []),
+            ...(s.isBronchospasm ? [{ label: 'BRONCHOSPASM', color: 'bg-red-700 text-white animate-pulse' }] : []),
+          ]}
+          canvas={(w) => (
+            <EtCO2Canvas
+              etco2={s.etco2}
+              rr={s.rr}
+              isApneic={s.isApneic}
+              isIntubated={s.isIntubated}
+              isMasked={s.isMasked}
+              isBronchospasm={s.isBronchospasm}
+              width={w}
+              height={58}
+            />
+          )}
+          height={58}
+        />
+
+        {/* NIBP */}
+        <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Radio size={11} className="text-gray-300" />
+              <span className="text-gray-400 text-xs font-bold tracking-widest">NIBP</span>
+              {nibpCycling && <span className="text-xs text-gray-500 animate-pulse">cycling...</span>}
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="text-right">
+                <div className={`font-black leading-none tabular-nums ${s.bpSys < 80 && s.bpSys > 0 ? 'text-red-400 animate-pulse' : s.bpSys > 165 ? 'text-yellow-400' : 'text-white'}`}
+                  style={{ fontSize: 30 }}>
+                  {s.bpSys > 0 ? `${s.bpSys}/${s.bpDia}` : '---/---'}
+                </div>
+                <div className="text-gray-500 text-xs">(MAP {s.map || '--'})</div>
+              </div>
+              <button
+                onClick={cycleNIBP}
+                disabled={nibpCycling}
+                className="text-xs px-2 py-1 border border-gray-600 text-gray-400 rounded hover:border-gray-400 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Cycle
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* ABP (optional) */}
+        {modules.abp && (
+          <TraceRow
+            icon={<Zap size={11} className="text-red-400" />}
+            label="ART / ABP"
+            labelColor="text-red-400"
+            numberColor="text-red-400"
+            numberSize={24}
+            value={s.bpSys > 0 ? `${s.bpSys}/${s.bpDia}` : '---'}
+            unit="mmHg"
+            sub={`MAP ${s.map || '--'}`}
+            canvas={(w) => <ABPCanvas bpSys={s.bpSys} bpDia={s.bpDia} hr={s.hr} width={w} height={52} />}
+            height={52}
+          />
+        )}
+
+        {/* BIS */}
+        {modules.bis && (
+          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Brain size={11} className="text-white" />
+                <span className="text-gray-300 text-xs font-bold tracking-widest">BIS</span>
+                <span className="text-xs text-gray-500">
+                  {s.bis <= 40 ? 'Deep GA' : s.bis <= 60 ? 'General Anesthesia' : s.bis <= 80 ? 'Light Sedation' : 'Awake'}
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-32 bg-gray-800 rounded-full h-2">
+                  <div
+                    className="h-2 rounded-full transition-all duration-500"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, s.bis))}%`,
+                      background: s.bis < 40 ? '#6b7280' : s.bis <= 60 ? '#22c55e' : s.bis <= 80 ? '#eab308' : '#ef4444',
+                    }}
+                  />
+                </div>
+                <span className={`font-black text-2xl tabular-nums ${s.bis < 40 ? 'text-gray-400' : s.bis <= 60 ? 'text-white' : 'text-yellow-400'}`}>
+                  {Math.round(s.bis)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TOF */}
+        {modules.tof && (
+          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold tracking-widest" style={{ color: '#c084fc' }}>TOF</span>
+                <span className="text-xs text-gray-500">Train-of-Four</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {[0, 1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="w-6 h-8 rounded transition-all duration-300"
+                    style={{
+                      background: i < s.tof ? '#c084fc' : '#1f1f2e',
+                      border: '1px solid',
+                      borderColor: i < s.tof ? '#c084fc' : '#3f3f5e',
+                      boxShadow: i < s.tof ? '0 0 8px #c084fc' : 'none',
+                    }}
+                  />
+                ))}
+                <span style={{ color: '#c084fc' }} className="font-black text-lg ml-1 tabular-nums">{s.tof}/4</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Ventilator */}
+        {modules.vent && (s.isIntubated || s.isVentilating) && (
+          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <Gauge size={11} className="text-sky-300" />
+                <span className="text-sky-300 text-xs font-bold tracking-widest">VENT</span>
+                <span className="text-xs text-gray-500">{s.isVentilating ? 'VC · TV 8 mL/kg · RR 12 · PEEP 5' : 'Standby'}</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs">
+                <Stat label="PIP" value={`${Math.round(s.peakPressure)}`} unit="cm H2O" alert={s.peakPressure > 35} />
+                <Stat label="FiO2" value={`${Math.round(s.fio2 * 100)}`} unit="%" />
+                <Stat label="RR" value={`${s.rr}`} unit="/min" />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Temperature */}
+        {modules.temp && (
+          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Thermometer size={11} className={s.temp > 38.3 ? 'text-red-400' : s.temp < 35.5 ? 'text-sky-300' : 'text-gray-300'} />
+                <span className="text-gray-300 text-xs font-bold tracking-widest">TEMP (core)</span>
+              </div>
+              <span className={`font-black text-2xl tabular-nums ${s.temp > 38.3 ? 'text-red-400 animate-pulse' : s.temp < 35.5 ? 'text-sky-300' : 'text-gray-100'}`}>
+                {s.temp.toFixed(1)}°C
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Glucose */}
+        {modules.glucose && (
+          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Droplet size={11} className="text-pink-300" />
+                <span className="text-gray-300 text-xs font-bold tracking-widest">GLUC</span>
+              </div>
+              <span className={`font-black text-2xl tabular-nums ${s.glucose < 70 || s.glucose > 200 ? 'text-yellow-400' : 'text-pink-200'}`}>
+                {s.glucose} <span className="text-xs text-gray-500">mg/dL</span>
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Status bar */}
+      <div className="flex-shrink-0 px-3 py-2 bg-gray-900/80 border-t border-gray-800 flex items-center gap-2 flex-wrap">
+        <StatusBadge label="Airway" value={s.isIntubated ? 'INTUBATED' : s.isMasked ? 'MASK' : 'NATURAL'} color={s.isIntubated ? 'green' : s.isMasked ? 'blue' : 'gray'} />
+        <StatusBadge label="" value={s.isVentilating ? 'VENTILATED' : s.isApneic ? 'APNEIC' : `RR ${s.rr}`} color={s.isVentilating ? 'green' : s.isApneic ? 'red' : 'gray'} />
+        <StatusBadge label="NMB" value={s.isParalyzed ? 'PARALYZED' : 'INTACT'} color={s.isParalyzed ? 'yellow' : 'gray'} />
+        {s.preoxygenated && <StatusBadge label="" value="PRE-OX" color="blue" />}
+        {s.fasciculations && <StatusBadge label="" value="FASC" color="orange" />}
+        {s.seizures && <StatusBadge label="" value="SEIZURE" color="red" />}
+        {s.sweating && <StatusBadge label="" value="DIAPHORETIC" color="orange" />}
+        {s.isBronchospasm && <StatusBadge label="" value="BRONCHO" color="red" />}
+        {s.status === 'dead' && <StatusBadge label="" value="DEATH" color="red" />}
+      </div>
+    </div>
+  );
+}
+
+function TraceRow({
+  icon, label, labelColor, numberColor, numberSize, value, unit, sub, chips, canvas, accent, height,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  labelColor: string;
+  numberColor: string;
+  numberSize: number;
+  value: React.ReactNode;
+  unit: string;
+  sub?: string;
+  chips?: { label: string; color: string }[];
+  accent?: React.ReactNode;
+  canvas: (width: number) => React.ReactNode;
+  height: number;
+}) {
+  const [ref, w] = useContainerWidth();
+  return (
+    <div className="flex-shrink-0 border-b border-gray-800/60">
+      <div className="flex items-stretch">
+        <div ref={ref} className="flex-1 px-2 pt-1 pb-0 min-w-0">
+          <div className="flex items-center gap-1 mb-0.5 flex-wrap">
+            {icon}
+            <span className={`${labelColor} text-xs font-bold tracking-widest`}>{label}</span>
+            {chips?.map((c, i) => (
+              <span key={i} className={`text-xs px-1.5 rounded font-bold ${c.color}`}>{c.label}</span>
+            ))}
+            {accent && <span className="ml-auto">{accent}</span>}
+          </div>
+          <div style={{ height }}>{canvas(w || 520)}</div>
+        </div>
+        <div className="w-28 flex flex-col items-end justify-center pr-3 gap-0.5 flex-shrink-0">
+          <span className={`font-black leading-none tabular-nums ${numberColor}`} style={{ fontSize: numberSize }}>
+            {value}
+          </span>
+          <span className={`${labelColor} opacity-60 text-xs`}>{unit}</span>
+          {sub && <span className={`${labelColor} opacity-50 text-xs`}>{sub}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, unit, alert }: { label: string; value: string; unit: string; alert?: boolean }) {
+  return (
+    <div className="flex items-baseline gap-1">
+      <span className="text-gray-500">{label}</span>
+      <span className={`font-bold tabular-nums ${alert ? 'text-red-400 animate-pulse' : 'text-sky-200'}`}>{value}</span>
+      <span className="text-gray-500">{unit}</span>
+    </div>
+  );
+}
+
+function StatusBadge({ label, value, color }: { label: string; value: string; color: string }) {
+  const colorMap: Record<string, string> = {
+    green: 'text-green-400 border-green-800 bg-green-950/60',
+    red: 'text-red-400 border-red-800 bg-red-950/60 animate-pulse',
+    yellow: 'text-yellow-400 border-yellow-800 bg-yellow-950/60',
+    blue: 'text-blue-400 border-blue-800 bg-blue-950/60',
+    gray: 'text-gray-400 border-gray-700 bg-gray-900/60',
+    orange: 'text-orange-400 border-orange-800 bg-orange-950/60',
+  };
+  return (
+    <div className={`text-xs px-2 py-0.5 border rounded ${colorMap[color]}`}>
+      {label && <span className="text-gray-500 mr-1">{label}:</span>}{value}
+    </div>
+  );
+}
