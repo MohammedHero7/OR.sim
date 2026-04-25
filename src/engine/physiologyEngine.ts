@@ -279,6 +279,14 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
   // --- Sweating in hyperthermia / pain / sympathetic surge ----------------
   next.sweating = next.temp > 38.2 || next.hr > 130;
 
+  // --- Force integer display values (no decimal noise on monitor) -----------
+  next.bpSys = Math.round(next.bpSys);
+  next.bpDia = Math.round(next.bpDia);
+  next.hr = Math.round(next.hr);
+  next.spo2 = Math.round(next.spo2);
+  next.rr = Math.round(next.rr);
+  next.bis = Math.round(next.bis);
+
   // --- MAP recalculation ----------------------------------------------------
   next.map = computeMAP(next.bpSys, next.bpDia);
 

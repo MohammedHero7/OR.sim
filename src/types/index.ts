@@ -23,13 +23,12 @@ export interface PatientState {
   fasciculations: boolean;
   seizures: boolean;
   sweating: boolean;
-  pupilSize: number; // mm; 2 = pinpoint (opioid), 4 = normal, 7 = dilated (arrest/sympathetic)
+  pupilSize: number; // mm; 2 = pinpoint (opioid), 4 = normal, 7 = dilated
   cyanosis: number; // 0-1
   pallor: number; // 0-1 (shock/anemia)
   flushing: number; // 0-1 (anaphylaxis/histamine)
   status: 'alive' | 'dead';
   activeEffects: ActiveEffect[];
-  airwayInterventions: AirwayIntervention[];
   airwayInterventions: AirwayIntervention[];
   preoxygenated: boolean;
   fio2: number; // 0.21 - 1.0
@@ -55,11 +54,17 @@ export interface ActiveEffect {
   effect: string;
   onset: number; // seconds to reach full effect
   startTime: number; // elapsed seconds
-  onset: number; // seconds to reach full effect
-  targetState: Partial<PatientState>; // final state changes to apply
   duration: number; // seconds
   magnitude: number; // 0-1
   targetState: Partial<PatientState>; // final state changes to apply
+}
+
+export interface AirwayIntervention {
+  id: string;
+  type: string;
+  startTime: number; // elapsed seconds
+  onset: number; // seconds to reach full effect (typically 2-5 seconds)
+  targetState: Partial<PatientState>; // final state changes
 }
 
 export interface Medication {
@@ -94,23 +99,7 @@ export interface ActionLog {
   actionType: 'medication' | 'airway' | 'positioning' | 'monitoring' | 'system' | 'vitals' | 'ventilator' | 'fluid';
   description: string;
   details?: Record<string, unknown>;
-export interface AirwayIntervention {
-  id: string;
-  type: string;
-  startTime: number; // elapsed seconds
-  onset: number; // seconds to reach full effect (typically 2-5 seconds)
-  targetState: Partial<PatientState>; // final state changes
-}
-
   timestamp: Date;
-}
-
-export interface AirwayIntervention {
-  id: string;
-  type: string;
-  startTime: number; // elapsed seconds
-  onset: number; // seconds to reach full effect (typically 2-5 seconds)
-  targetState: Partial<PatientState>; // final state changes
 }
 
 export interface Scenario {

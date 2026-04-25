@@ -3,6 +3,7 @@ import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect } from '../
 import { tickPatientState, applyMedicationEffect } from '../engine/physiologyEngine';
 import { getMedById } from '../data/pharmacology';
 import { supabase } from '../lib/supabase';
+import { getSocket, getRoomFromUrl, shareableLink } from '../lib/socket';
 
 interface SimContextValue {
   patientState: PatientState;
@@ -24,6 +25,11 @@ interface SimContextValue {
   giveFluid: (label: string, ml: number) => void;
   logAction: (type: ActionLog['actionType'], description: string, details?: Record<string, unknown>) => void;
   updatePatientState: (partial: Partial<PatientState>) => void;
+  // Multi-user (Socket.IO)
+  isHost: boolean;
+  peerCount: number;
+  roomId: string;
+  shareLink: string;
 }
 
 const defaultState: PatientState = {
@@ -73,6 +79,18 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   const [selectedScenario, setSelectedScenario] = useState<Scenario | null>(null);
   const [nibpCycling, setNibpCycling] = useState(false);
 
+  // ---- Multi-user (Socket.IO) state -----------------------------------------
+  // The first client in a room becomes the "host" — they run the physiology
+  // tick locally and broadcast the resulting patientState. Other clients
+  // ("viewers") simply mirror what they receive. Any client can fire actions
+  // (give meds, intubate, etc.); viewer actions are forwarded to the host.
+  const [isHost, setIsHost] = useState(true);
+  const [peerCount, setPeerCount] = useState(1);
+  const [roomId] = useState(() => getRoomFromUrl());
+  const [shareLink] = useState(() => shareableLink());
+  const isHostRef = useRef(true);
+  const remoteApplyRef = useRef(false); // suppresses re-broadcast when applying remote state
+
   const stateRef = useRef(patientState);
   const logsRef = useRef(actionLogs);
   const elapsedRef = useRef(elapsedSeconds);
@@ -81,6 +99,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   stateRef.current = patientState;
   logsRef.current = actionLogs;
   elapsedRef.current = elapsedSeconds;
+  isHostRef.current = isHost;
 
   const addLog = useCallback(
     async (type: ActionLog['actionType'], description: string, details?: Record<string, unknown>) => {
@@ -122,6 +141,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     setElapsedSeconds(0);
     setSelectedScenario(scenario);
     setIsRunning(true);
+
+    // Tell every other client in the room which scenario we picked.
+    try {
+      getSocket().emit('scenario', scenario);
+    } catch { /* socket not ready */ }
 
     try {
       const { data } = await supabase
@@ -178,6 +202,14 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
 
   const administerMedication = useCallback(
     (medId: string, speed: 'fast' | 'slow', dose?: number) => {
+      // If we're a viewer, forward the action to the host via Socket.IO.
+      if (!isHostRef.current) {
+        try {
+          getSocket().emit('action', { kind: 'administerMedication', medId, speed, dose });
+        } catch { /* offline */ }
+        return;
+      }
+
       const med = getMedById(medId);
       if (!med) return;
 
@@ -212,6 +244,10 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
 
   const performAirwayAction = useCallback(
     (action: string) => {
+      if (!isHostRef.current) {
+        try { getSocket().emit('action', { kind: 'performAirwayAction', action }); } catch { /* offline */ }
+        return;
+      }
       const currentState = stateRef.current;
       let patch: Partial<PatientState> = {};
       let onset = 0; // Onset in seconds (0 = immediate, 3 = 3 seconds)
@@ -359,11 +395,19 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   }, [nibpCycling, addLog]);
 
   const setFio2 = useCallback((f: number) => {
+    if (!isHostRef.current) {
+      try { getSocket().emit('action', { kind: 'setFio2', f }); } catch { /* offline */ }
+      return;
+    }
     setPatientState((prev) => ({ ...prev, fio2: Math.max(0.21, Math.min(1, f)) }));
     addLog('ventilator', `FiO2 set to ${Math.round(f * 100)}%`);
   }, [addLog]);
 
   const giveFluid = useCallback((label: string, ml: number) => {
+    if (!isHostRef.current) {
+      try { getSocket().emit('action', { kind: 'giveFluid', label, ml }); } catch { /* offline */ }
+      return;
+    }
     setPatientState((prev) => ({
       ...prev,
       bpSys: Math.min(prev.bpSys + Math.round(ml / 50), 180),
@@ -376,9 +420,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     setPatientState((prev) => applyMedicationEffect(prev, partial));
   }, []);
 
-  // Main simulation tick
+  // Main simulation tick — only the HOST runs this. Viewers receive
+  // patientState updates over Socket.IO and mirror them.
   useEffect(() => {
     if (!isRunning) return;
+    if (!isHost) return;
 
     const interval = setInterval(() => {
       setElapsedSeconds((prev) => {
@@ -401,7 +447,128 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isRunning, selectedScenario, addLog]);
+  }, [isRunning, isHost, selectedScenario, addLog]);
+
+  // ---- Socket.IO wiring ----------------------------------------------------
+  // Connect once. Receive snapshot/state/action/scenario events. Broadcast
+  // local state ticks if we're the host.
+  useEffect(() => {
+    const socket = getSocket();
+
+    const onSnapshot = (snap: {
+      patientState?: PatientState;
+      scenario?: Scenario | null;
+      elapsedSeconds?: number;
+      isRunning?: boolean;
+      isHostTaken?: boolean;
+    }) => {
+      // If the room already has a running sim, we are NOT the host.
+      if (snap?.isRunning || snap?.isHostTaken) {
+        setIsHost(false);
+      }
+      if (snap?.patientState) {
+        remoteApplyRef.current = true;
+        setPatientState(snap.patientState);
+      }
+      if (snap?.scenario) setSelectedScenario(snap.scenario);
+      if (typeof snap?.elapsedSeconds === 'number') {
+        setElapsedSeconds(snap.elapsedSeconds);
+        elapsedRef.current = snap.elapsedSeconds;
+      }
+      if (typeof snap?.isRunning === 'boolean') setIsRunning(snap.isRunning);
+    };
+
+    const onState = (payload: {
+      patientState?: PatientState;
+      elapsedSeconds?: number;
+      isRunning?: boolean;
+    }) => {
+      if (isHostRef.current) return; // host ignores remote state
+      if (payload.patientState) {
+        remoteApplyRef.current = true;
+        setPatientState(payload.patientState);
+      }
+      if (typeof payload.elapsedSeconds === 'number') {
+        setElapsedSeconds(payload.elapsedSeconds);
+        elapsedRef.current = payload.elapsedSeconds;
+      }
+      if (typeof payload.isRunning === 'boolean') setIsRunning(payload.isRunning);
+    };
+
+    const onScenario = (scenario: Scenario | null) => {
+      if (isHostRef.current) return; // host already has it
+      setSelectedScenario(scenario);
+    };
+
+    const onReset = () => {
+      if (isHostRef.current) return;
+      setIsRunning(false);
+      setActionLogs([]);
+      setElapsedSeconds(0);
+      setSelectedScenario(null);
+    };
+
+    const onPresence = (p: { count: number; joined?: string; left?: string }) => {
+      setPeerCount(p.count);
+    };
+
+    socket.on('snapshot', onSnapshot);
+    socket.on('state', onState);
+    socket.on('scenario', onScenario);
+    socket.on('reset', onReset);
+    socket.on('presence', onPresence);
+
+    return () => {
+      socket.off('snapshot', onSnapshot);
+      socket.off('state', onState);
+      socket.off('scenario', onScenario);
+      socket.off('reset', onReset);
+      socket.off('presence', onPresence);
+    };
+  }, []);
+
+  // Host: broadcast state on every change (skip when we just received a remote update).
+  useEffect(() => {
+    if (!isHost) return;
+    if (remoteApplyRef.current) {
+      remoteApplyRef.current = false;
+      return;
+    }
+    const socket = getSocket();
+    socket.emit('state', {
+      patientState,
+      elapsedSeconds,
+      isRunning,
+    });
+  }, [patientState, elapsedSeconds, isRunning, isHost]);
+
+  // Host: receive forwarded actions from viewers and apply them locally.
+  useEffect(() => {
+    if (!isHost) return;
+    const socket = getSocket();
+
+    const onAction = (payload: { kind: string; by?: string;
+      medId?: string; speed?: 'fast' | 'slow'; dose?: number;
+      action?: string; f?: number; label?: string; ml?: number; }) => {
+      switch (payload.kind) {
+        case 'administerMedication':
+          if (payload.medId && payload.speed) administerMedication(payload.medId, payload.speed, payload.dose);
+          break;
+        case 'performAirwayAction':
+          if (payload.action) performAirwayAction(payload.action);
+          break;
+        case 'setFio2':
+          if (typeof payload.f === 'number') setFio2(payload.f);
+          break;
+        case 'giveFluid':
+          if (payload.label && typeof payload.ml === 'number') giveFluid(payload.label, payload.ml);
+          break;
+      }
+    };
+
+    socket.on('action', onAction);
+    return () => { socket.off('action', onAction); };
+  }, [isHost, administerMedication, performAirwayAction, setFio2, giveFluid]);
 
   return (
     <SimContext.Provider
@@ -425,6 +592,10 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         giveFluid,
         logAction: addLog,
         updatePatientState,
+        isHost,
+        peerCount,
+        roomId,
+        shareLink,
       }}
     >
       {children}

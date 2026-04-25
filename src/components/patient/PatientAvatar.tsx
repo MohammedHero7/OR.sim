@@ -1,6 +1,33 @@
 import { useEffect, useState } from 'react';
 import { useSim } from '../../context/SimulationContext';
 
+/* ============================================================================
+ * EDIT GUIDE — How to change the avatar shape
+ * ----------------------------------------------------------------------------
+ * The avatar is one big inline <svg viewBox="0 0 180 300"> below. SVG units
+ * (NOT pixels) — the coordinate system goes from (0,0) top-left to (180,300)
+ * bottom-right. The width/height props on the <svg> tag scale that to pixels.
+ *
+ * Each body part is one or more SVG primitives. Quick reference:
+ *   <ellipse cx cy rx ry />   oval (head, body, eyes, arms)
+ *   <circle  cx cy r />       round dot (pupils, ECG pads, IV port)
+ *   <rect    x y w h />       rectangle (neck, ETT, NIBP cuff)
+ *   <path    d="M.. Q.. L.." />   curves (mouth, eyelids, hair line)
+ *
+ * Sections are tagged with [BODY-PART] comments below — search for them.
+ * Skin colour comes from the `skinGrad` <radialGradient>; lip colour from
+ * `lipColor`. Both react to cyanosis/pallor/flush state automatically.
+ *
+ * To use your own SVG: paste it inside the <svg viewBox="0 0 180 300"> tag,
+ * keeping the viewBox the same so the bed/pillow geometry still matches.
+ * Or change the viewBox + the width/height props together to fit a new
+ * canvas size.
+ *
+ * Animation: chest rise / fasciculations / seizure flash use CSS keyframes
+ * defined in the <style>{`...`}</style> block at the bottom.
+ * ============================================================================
+ */
+
 export default function PatientAvatar() {
   const { patientState: s, selectedScenario } = useSim();
 
@@ -67,21 +94,21 @@ export default function PatientAvatar() {
               </filter>
             </defs>
 
-            {/* Bed sheet */}
+            {/* [BODY-PART: BED] sheet + seam */}
             <rect x="0" y="230" width="180" height="70" fill="#dbe2ea" />
             <line x1="0" y1="232" x2="180" y2="232" stroke="#b9c3cf" strokeWidth="1" />
 
-            {/* Pillow */}
+            {/* [BODY-PART: PILLOW] under head */}
             <ellipse cx="90" cy="55" rx="58" ry="22" fill="#f5f5f5" stroke="#d5d9de" strokeWidth="1" />
 
-            {/* Arms */}
+            {/* [BODY-PART: ARMS] left/right — angled with rotate() */}
             <ellipse cx="135" cy="210" rx="14" ry="48" fill="url(#skinGrad)" transform="rotate(10, 135, 210)" />
             <ellipse cx="45" cy="210" rx="14" ry="48" fill="url(#skinGrad)" transform="rotate(-10, 45, 210)" />
 
-            {/* Body */}
+            {/* [BODY-PART: TORSO] main body ellipse — rx=width, ry=height */}
             <ellipse cx="90" cy="210" rx="46" ry="70" fill="url(#skinGrad)" />
 
-            {/* Chest rise */}
+            {/* [BODY-PART: CHEST] rises with breath via chestRise keyframes */}
             <ellipse
               cx="90" cy="180" rx="38" ry="30"
               fill="url(#skinGrad)"
@@ -95,7 +122,7 @@ export default function PatientAvatar() {
             <circle cx="105" cy="175" r="3" fill="#e5e7eb" stroke="#888" />
             <circle cx="90" cy="205" r="3" fill="#e5e7eb" stroke="#888" />
 
-            {/* Neck */}
+            {/* [BODY-PART: NECK] rectangle */}
             <rect x="75" y="120" width="30" height="22" fill="url(#skinGrad)" />
             {/* Carotid pulse indicator */}
             <circle
@@ -105,14 +132,14 @@ export default function PatientAvatar() {
               style={{ transition: 'all 120ms linear' }}
             />
 
-            {/* Head */}
+            {/* [BODY-PART: HEAD] face oval — change rx/ry to widen/lengthen */}
             <ellipse cx="90" cy="90" rx="40" ry="46" fill="url(#skinGrad)" filter="url(#bedShadow)" />
 
-            {/* Hair */}
+            {/* [BODY-PART: HAIR] cap + bangs path */}
             <ellipse cx="90" cy="55" rx="40" ry="20" fill="url(#hairGrad)" />
             <path d="M52 60 Q90 48 128 60 L128 78 Q90 68 52 78 Z" fill="url(#hairGrad)" />
 
-            {/* Eyes */}
+            {/* [BODY-PART: EYES] open when conscious, closed otherwise */}
             {isConscious ? (
               <g>
                 <ellipse cx="73" cy="87" rx="9" ry="7" fill="white" />
@@ -137,12 +164,12 @@ export default function PatientAvatar() {
               </g>
             )}
 
-            {/* Nose */}
+            {/* [BODY-PART: NOSE] bridge curve + 2 nostril ellipses */}
             <path d="M87 99 Q90 108 93 99" fill="none" stroke="#9b7c63" strokeWidth="1.5" />
             <ellipse cx="84" cy="106" rx="3" ry="2" fill="none" stroke="#9b7c63" strokeWidth="1" />
             <ellipse cx="96" cy="106" rx="3" ry="2" fill="none" stroke="#9b7c63" strokeWidth="1" />
 
-            {/* Mouth */}
+            {/* [BODY-PART: MOUTH] lip arcs — colour reacts to cyanosis */}
             <path d="M76 116 Q90 124 104 116" fill="none" stroke={lipColor} strokeWidth="2.5" strokeLinecap="round" />
             <path d="M76 116 Q83 112 90 114 Q97 112 104 116" fill="none" stroke={lipColor} strokeWidth="1.5" strokeLinecap="round" />
 

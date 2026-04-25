@@ -31,6 +31,7 @@ const baseState = (): PatientState => ({
   flushing: 0,
   status: 'alive',
   activeEffects: [],
+  airwayInterventions: [],
   preoxygenated: false,
   fio2: 0.21,
 });
