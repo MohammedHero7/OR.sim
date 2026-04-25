@@ -26,4 +26,4 @@ jobs:
       run: |
         npm install
         npx webpack
-        npm run:full
+        npm run dev:full
