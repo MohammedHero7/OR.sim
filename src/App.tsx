@@ -6,12 +6,14 @@ import VitalMonitor from './components/monitor/VitalMonitor';
 import PatientAvatar from './components/patient/PatientAvatar';
 import ActionTimeline from './components/timeline/ActionTimeline';
 import InterventionsConsole from './components/interventions/InterventionsConsole';
+import ProcedureCompletion from './components/completion/ProcedureCompletion';
 
 type View = 'scenarios' | 'simulator';
 
 function AppShell() {
-  const { selectedScenario, isRunning } = useSim();
+  const { selectedScenario, isRunning, patientState } = useSim();
   const [view, setView] = useState<View>('scenarios');
+  const [showCompletion, setShowCompletion] = useState(false);
 
   return (
     <div className="h-screen flex flex-col bg-gray-100 overflow-hidden" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
@@ -64,14 +66,24 @@ function AppShell() {
             )}
           </div>
         ) : (
-          <SimulatorLayout />
+          <SimulatorLayout onShowCompletion={() => setShowCompletion(true)} />
         )}
       </div>
+
+      {/* Completion Modal */}
+      {showCompletion && (
+        <ProcedureCompletion
+          onContinue={() => {
+            setShowCompletion(false);
+            setView('scenarios');
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function SimulatorLayout() {
+function SimulatorLayout({ onShowCompletion }: { onShowCompletion: () => void }) {
   return (
     <div className="h-full grid" style={{ gridTemplateRows: '55% 45%', gridTemplateColumns: '100%' }}>
       {/* Top row */}
@@ -82,7 +94,7 @@ function SimulatorLayout() {
         </div>
         {/* Vital monitor */}
         <div className="flex-1 overflow-hidden">
-          <VitalMonitor />
+          <VitalMonitor onShowCompletion={onShowCompletion} />
         </div>
       </div>
 

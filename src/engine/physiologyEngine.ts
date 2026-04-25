@@ -15,12 +15,30 @@ function jitter(v: number, spread: number): number {
 
 // Expire active effects past their duration window.
 function pruneEffects(state: PatientState, elapsedSeconds: number): PatientState {
-  if (!state.activeEffects.length) return state;
-  const kept = state.activeEffects.filter(
-    (e) => elapsedSeconds - e.startTime < e.duration
-  );
-  if (kept.length === state.activeEffects.length) return state;
-  return { ...state, activeEffects: kept };
+  if (!state.activeEffects.length && !state.airwayInterventions.length) return state;
+
+  let updated = state;
+
+  if (state.activeEffects.length) {
+    const kept = state.activeEffects.filter(
+      (e) => elapsedSeconds - e.startTime < e.duration
+    );
+    if (kept.length !== state.activeEffects.length) {
+      updated = { ...updated, activeEffects: kept };
+    }
+  }
+
+  // Airway interventions are one-time (no duration), so remove after they complete
+  if (state.airwayInterventions.length) {
+    const kept = state.airwayInterventions.filter(
+      (a) => elapsedSeconds - a.startTime < a.onset
+    );
+    if (kept.length !== state.airwayInterventions.length) {
+      updated = { ...updated, airwayInterventions: kept };
+    }
+  }
+
+  return updated;
 }
 
 function rhythmHRTarget(rhythm: RhythmType, currentHR: number): number {
@@ -42,6 +60,52 @@ function rhythmHRTarget(rhythm: RhythmType, currentHR: number): number {
 export function tickPatientState(state: PatientState, elapsedSeconds: number): PatientState {
   let next: PatientState = { ...state };
   next = pruneEffects(next, elapsedSeconds);
+
+  // Apply gradual drug effects based on onset
+  for (const effect of next.activeEffects) {
+    const elapsed = elapsedSeconds - effect.startTime;
+    if (elapsed < 0) continue;
+
+    const progress = Math.min(1, elapsed / effect.onset);
+    const target = effect.targetState;
+
+    for (const key of Object.keys(target) as Array<keyof PatientState>) {
+      const currentVal = next[key];
+      const targetVal = target[key];
+
+      if (typeof currentVal === 'number' && typeof targetVal === 'number') {
+        const change = (targetVal - state[key]) * progress;
+        next[key] = (state[key] as number + change) as any;
+      } else if (typeof targetVal === 'boolean') {
+        if (progress > 0) {
+          next[key] = targetVal;
+        }
+      }
+    }
+  }
+
+  // Apply gradual airway intervention effects
+  for (const intervention of next.airwayInterventions) {
+    const elapsed = elapsedSeconds - intervention.startTime;
+    if (elapsed < 0) continue;
+
+    const progress = Math.min(1, elapsed / intervention.onset);
+    const target = intervention.targetState;
+
+    for (const key of Object.keys(target) as Array<keyof PatientState>) {
+      const currentVal = next[key];
+      const targetVal = target[key];
+
+      if (typeof currentVal === 'number' && typeof targetVal === 'number') {
+        const change = (targetVal - state[key]) * progress;
+        next[key] = (state[key] as number + change) as any;
+      } else if (typeof targetVal === 'boolean') {
+        if (progress > 0) {
+          next[key] = targetVal;
+        }
+      }
+    }
+  }
 
   // --- Oxygenation / SpO2 dynamics ------------------------------------------
   // FRC/pre-oxygenation buys time; FiO2 helps too.

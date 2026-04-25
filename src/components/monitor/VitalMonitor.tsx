@@ -30,7 +30,7 @@ function useContainerWidth(): [React.RefObject<HTMLDivElement>, number] {
   return [ref, w];
 }
 
-export default function VitalMonitor() {
+export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: () => void }) {
   const { patientState, nibpCycling, cycleNIBP } = useSim();
   const s = patientState;
   const alertLevel = getAlertLevel(s);
@@ -86,6 +86,14 @@ export default function VitalMonitor() {
           >
             Modules
           </button>
+          {onShowCompletion && (
+            <button
+              onClick={onShowCompletion}
+              className="text-xs text-white px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded transition-colors"
+            >
+              Complete
+            </button>
+          )}
         </div>
       </div>
 

@@ -57,6 +57,7 @@ const defaultState: PatientState = {
   flushing: 0,
   status: 'alive',
   activeEffects: [],
+  airwayInterventions: [],
   preoxygenated: false,
   fio2: 0.21,
 };
@@ -183,20 +184,23 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       const currentState = stateRef.current;
       const doseVal = dose ?? 1;
       const effects = med.effects(currentState, speed, doseVal);
-      const newState = applyMedicationEffect(currentState, effects);
 
-      // Register a tracked active effect for the engine to watch
+      // Register a tracked active effect with onset timing
       const tracked: ActiveEffect = {
         id: crypto.randomUUID(),
         drug: med.id,
         effect: med.name,
         startTime: elapsedRef.current,
+        onset: med.onset,
         duration: med.duration,
         magnitude: speed === 'fast' ? 1 : 0.6,
+        targetState: effects,
       };
-      newState.activeEffects = [...newState.activeEffects, tracked];
 
-      setPatientState(newState);
+      setPatientState((prev) => ({
+        ...prev,
+        activeEffects: [...prev.activeEffects, tracked],
+      }));
       addLog(
         'medication',
         `${med.name} — ${speed === 'fast' ? 'RAPID push' : 'slow push'}`,
@@ -210,29 +214,36 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     (action: string) => {
       const currentState = stateRef.current;
       let patch: Partial<PatientState> = {};
+      let onset = 0; // Onset in seconds (0 = immediate, 3 = 3 seconds)
 
       switch (action) {
         case 'preoxygenate':
           patch = { preoxygenated: true, fio2: 1.0, spo2: Math.min(100, currentState.spo2 + 3) };
+          onset = 2;
           break;
         case 'mask_ventilate':
           patch = { isMasked: true, isApneic: false, fio2: Math.max(currentState.fio2, 1.0) };
+          onset = 1;
           break;
         case 'intubate':
           if (!currentState.isParalyzed && currentState.tof > 1) {
             addLog('airway', 'Intubation — patient not paralyzed; risk of laryngospasm');
           }
           patch = { isIntubated: true, isMasked: false, isApneic: false, isVentilating: true, fio2: Math.max(currentState.fio2, 1.0) };
+          onset = 3;
           break;
         case 'extubate':
           patch = { isIntubated: false, isApneic: false, isVentilating: false, fio2: 0.21 };
+          onset = 1;
           break;
         case 'remove_mask':
           patch = { isMasked: false, fio2: 0.21 };
+          onset = 0;
           break;
         case 'surgical_airway':
           patch = { isIntubated: true, isMasked: false, isApneic: false, isVentilating: true, fio2: 1.0 };
           addLog('airway', 'Surgical airway / Cricothyrotomy performed');
+          onset = 4;
           break;
         case 'needle_decompression':
           patch = {
@@ -241,6 +252,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
             spo2: Math.min(currentState.spo2 + 10, 99),
             peakPressure: Math.max(15, currentState.peakPressure - 20),
           };
+          onset = 2;
           break;
         case 'chest_tube':
           patch = {
@@ -248,12 +260,15 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
             spo2: Math.min(currentState.spo2 + 8, 99),
             peakPressure: Math.max(15, currentState.peakPressure - 15),
           };
+          onset = 3;
           break;
         case 'jaw_thrust':
           patch = { isApneic: false };
+          onset = 1;
           break;
         case 'cpr':
           patch = { spo2: Math.min(currentState.spo2 + 5, 70), etco2: 18, bpSys: 60, bpDia: 30 };
+          onset = 2;
           break;
         case 'defibrillate':
           if (currentState.rhythm === 'vfib' || currentState.rhythm === 'vt') {
@@ -267,29 +282,44 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
           } else {
             addLog('airway', 'Shock delivered but rhythm not shockable');
           }
+          onset = 1;
           break;
         case 'cardiovert':
           if (currentState.rhythm === 'svt' || currentState.rhythm === 'afib') {
             patch = { rhythm: 'nsr', hr: 82 };
           }
+          onset = 1;
           break;
         case 'pace':
           patch = { rhythm: 'paced', hr: 72, isArrested: false };
+          onset = 1;
           break;
         case 'start_vent':
           if (currentState.isIntubated) {
             patch = { isVentilating: true, isApneic: false };
           }
+          onset = 1;
           break;
         case 'stop_vent':
           patch = { isVentilating: false };
+          onset = 0;
           break;
         default:
           break;
       }
 
       if (Object.keys(patch).length > 0) {
-        setPatientState((prev) => applyMedicationEffect(prev, patch));
+        const intervention = {
+          id: crypto.randomUUID(),
+          type: action,
+          startTime: elapsedRef.current,
+          onset: onset || 1,
+          targetState: patch,
+        };
+        setPatientState((prev) => ({
+          ...prev,
+          airwayInterventions: [...prev.airwayInterventions, intervention],
+        }));
       }
 
       const labels: Record<string, string> = {
