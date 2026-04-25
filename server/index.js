@@ -24,7 +24,7 @@ const io = new SocketIOServer(httpServer, {
   cors: {
     // In dev the Vite app runs on :5173 and connects cross-origin.
     // In prod it's same-origin so this is harmless.
-    origin: IS_PROD ? false : ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    origin: IS_PROD ? false : ['http://OR.sim.com', 'http://127.0.0.1:5173'],
     methods: ['GET', 'POST'],
   },
 });
