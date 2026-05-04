@@ -29,36 +29,54 @@ export default function SpO2Canvas({ spo2, hr, isApneic, width = 600, height = 7
 
     bufRef.current = new Array<number>(width).fill(0);
 
+    // Seeded noise for subtle grain
+    function hashNoise(t: number, amp: number): number {
+      const h = Math.sin(t * 437.1 + 91.3) * 83472.3;
+      return (h - Math.floor(h) - 0.5) * 2 * amp;
+    }
+
     const sampleFor = (tSec: number): number => {
       const { spo2: s, hr: h, isApneic: ap } = propsRef.current;
-      if (ap && s < 70) return 0;
+
+      if (ap && s < 70) return hashNoise(tSec, 0.8); // faint noise when very low
       if (s <= 0) return 0;
 
-      // amplitude scales with perfusion quality
-      const perfusion = Math.min(1, (s - 60) / 40);
-      const amp = Math.max(3, perfusion * (height * 0.38));
+      // Perfusion factor: low SpO2 = weaker pulse amplitude
+      const perfusion = Math.min(1, Math.max(0, (s - 55) / 45));
+      const amp = Math.max(2, perfusion * (height * 0.35));
 
       const period = 60 / Math.max(h, 30);
-      const phase = (tSec % period) / period;
+      let phase = (tSec % period) / period;
 
-      // Plethysmograph: rapid systolic upstroke, dicrotic notch, diastolic decay
-      if (phase < 0.12) {
-        const t = phase / 0.12;
-        return -Math.sin(t * Math.PI * 0.5) * amp * 2;
+      // --- Realistic pulse ox plethysmograph ---
+      // Phase I: rapid systolic upstroke (arterial inflow)
+      if (phase < 0.10) {
+        const t = phase / 0.10;
+        // Very fast initial rise, slight convexity
+        return -Math.pow(Math.sin(t * Math.PI * 0.5), 0.7) * amp * 2.2;
       }
+      // Phase II: peak + early decline with dicrotic notch
       if (phase < 0.22) {
-        const t = (phase - 0.12) / 0.10;
-        return -amp * 2 * (1 - t * 0.35);
+        const t = (phase - 0.10) / 0.12;
+        // Peak held briefly then decline; notch embedded
+        const peakFactor = 1.0 - t * 0.25; // barely decline before notch
+        return -amp * 2.2 * peakFactor;
       }
-      if (phase < 0.28) {
-        // dicrotic notch
-        const t = (phase - 0.22) / 0.06;
-        return -amp * 1.3 + Math.sin(t * Math.PI) * amp * 0.25;
+      // Phase III: dicrotic notch (aortic valve closure)
+      if (phase < 0.30) {
+        const t = (phase - 0.22) / 0.08;
+        // Small notch: dip then partial recovery
+        const notch = Math.sin(t * Math.PI) * amp * 0.18;
+        return -amp * 1.65 + notch;
       }
-      if (phase < 0.55) {
-        const t = (phase - 0.28) / 0.27;
-        return -amp * 1.3 * (1 - t);
+      // Phase IV: diastolic runoff (exponential decay)
+      if (phase < 0.72) {
+        const t = (phase - 0.30) / 0.42;
+        // Exponential fall-off looks more physiological than linear
+        const decay = Math.exp(-t * 4.5);
+        return -amp * 1.65 * decay;
       }
+      // Phase V: near-baseline before next beat
       return 0;
     };
 
@@ -68,35 +86,67 @@ export default function SpO2Canvas({ spo2, hr, isApneic, width = 600, height = 7
       const dt = Math.min(100, now - lastRef.current);
       lastRef.current = now;
 
-      const samplesPerSec = 200;
-      const advance = Math.max(1, Math.round(dt * 0.08));
+      const samplesPerSec = 300;
+      const advance = Math.max(1, Math.round(dt * 0.12));
       for (let i = 0; i < advance; i++) {
         tRef.current += 1 / samplesPerSec;
+        let v = sampleFor(tRef.current);
+        // Add tiny motion artifact
+        v += hashNoise(tRef.current * 3, 0.4);
         buf.shift();
-        buf.push(sampleFor(tRef.current));
+        buf.push(v);
       }
 
       ctx.clearRect(0, 0, width, height);
-      // grid
+
+      // Grid
       ctx.strokeStyle = GRID;
       ctx.lineWidth = 1;
       for (let x = 0; x < width; x += 20) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
       }
 
-      ctx.strokeStyle = COLOR;
-      ctx.lineWidth = 2.2;
-      ctx.shadowColor = COLOR;
-      ctx.shadowBlur = 6;
-      ctx.beginPath();
+      // --- Draw filled pleth with line on top ---
       const baseY = height * 0.78;
+
+      // Fill area under curve (subtle)
+      ctx.fillStyle = 'rgba(0,229,255,0.06)';
+      ctx.beginPath();
+      ctx.moveTo(0, baseY);
+      for (let x = 0; x < buf.length; x++) {
+        ctx.lineTo(x, baseY + buf[x]);
+      }
+      ctx.lineTo(buf.length - 1, baseY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Stroke line
+      ctx.strokeStyle = COLOR;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = COLOR;
+      ctx.shadowBlur = 5;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
       for (let x = 0; x < buf.length; x++) {
         const y = baseY + buf[x];
-        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
       ctx.stroke();
       ctx.shadowBlur = 0;
 
+      // Leading dot
+      const leadX = buf.length - 1;
+      const leadY = baseY + buf[leadX];
+      ctx.fillStyle = COLOR;
+      ctx.shadowColor = COLOR;
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.arc(leadX, leadY, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Eraser
       ctx.fillStyle = 'rgba(0,0,0,0.9)';
       ctx.fillRect(0, 0, 8, height);
 
