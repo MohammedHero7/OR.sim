@@ -1,30 +1,38 @@
 import React, { useState } from 'react';
-import { Pill, Wind, Settings } from 'lucide-react';
+import { Pill, Wind, Settings, Gauge } from 'lucide-react';
 import MedicationPanel from './MedicationPanel';
 import AirwayPanel from './AirwayPanel';
+import VentilatorPanel from './VentilatorPanel';
 import { useSim } from '../../context/SimulationContext';
 import { PatientState } from '../../types';
 
-type Tab = 'medications' | 'airway' | 'settings';
+type Tab = 'medications' | 'airway' | 'ventilator' | 'settings';
 
 export default function InterventionsConsole() {
   const [activeTab, setActiveTab] = useState<Tab>('medications');
+  const { patientState } = useSim();
 
-  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  const tabs: { id: Tab; label: string; icon: React.ReactNode; subtle?: string }[] = [
     { id: 'medications', label: 'Medications', icon: <Pill size={13} /> },
     { id: 'airway', label: 'Airway & Resus', icon: <Wind size={13} /> },
+    {
+      id: 'ventilator',
+      label: 'Ventilator / Gas',
+      icon: <Gauge size={13} />,
+      subtle: patientState.isIntubated ? undefined : 'intubate first',
+    },
     { id: 'settings', label: 'Settings', icon: <Settings size={13} /> },
   ];
 
   return (
     <div className="h-full flex flex-col bg-white">
       {/* Tab bar */}
-      <div className="flex border-b border-gray-200 bg-gray-50">
+      <div className="flex border-b border-gray-200 bg-gray-50 overflow-x-auto">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold transition-colors border-b-2
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs font-semibold transition-colors border-b-2 whitespace-nowrap
               ${activeTab === tab.id
                 ? 'border-blue-500 text-blue-700 bg-white'
                 : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-100'
@@ -32,6 +40,9 @@ export default function InterventionsConsole() {
           >
             {tab.icon}
             {tab.label}
+            {tab.subtle && (
+              <span className="text-xs text-amber-600 font-normal italic">· {tab.subtle}</span>
+            )}
           </button>
         ))}
       </div>
@@ -42,6 +53,11 @@ export default function InterventionsConsole() {
         {activeTab === 'airway' && (
           <div className="h-full overflow-y-auto p-3">
             <AirwayPanel />
+          </div>
+        )}
+        {activeTab === 'ventilator' && (
+          <div className="h-full overflow-y-auto">
+            <VentilatorPanel />
           </div>
         )}
         {activeTab === 'settings' && (

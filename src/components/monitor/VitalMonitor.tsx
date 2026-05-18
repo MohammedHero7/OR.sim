@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Wind, Heart, Zap, Brain, Radio, Thermometer, Droplet, Gauge } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
-import { getAlertLevel, getRhythmLabel } from '../../engine/physiologyEngine';
+import { getRhythmLabel } from '../../engine/physiologyEngine';
+import LimitSetter from './LimitSetter';
 import ECGCanvas from '../waveforms/ECGCanvas';
 import SpO2Canvas from '../waveforms/SpO2Canvas';
 import EtCO2Canvas from '../waveforms/EtCO2Canvas';
@@ -31,14 +32,21 @@ function useContainerWidth(): [React.RefObject<HTMLDivElement>, number] {
 }
 
 export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: () => void }) {
-  const { patientState, nibpCycling, cycleNIBP } = useSim();
+  const { 
+    patientState, 
+    nibpCycling, 
+    cycleNIBP, 
+    alarmLimits, 
+    setAlarmLimits, 
+    alarmPriority 
+  } = useSim();
   const s = patientState;
-  const alertLevel = getAlertLevel(s);
   const [modules, setModules] = useState<ModuleSetup>({
     abp: true, bis: true, tof: false, vent: true, temp: true, glucose: false,
   });
   const [showModuleMenu, setShowModuleMenu] = useState(false);
   const [pulseBeat, setPulseBeat] = useState(false);
+  const [editingLimit, setEditingLimit] = useState<string | null>(null);
 
   // Pulse heart-beat flash (driven by HR)
   useEffect(() => {
@@ -48,18 +56,14 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
     return () => clearInterval(id);
   }, [s.hr, s.isArrested]);
 
-  const isCritical = alertLevel === 'critical';
-  const isWarning = alertLevel === 'warning';
+  const isCritical = alarmPriority === 'high';
+  const isWarning = alarmPriority === 'medium';
 
   const headerBg = isCritical
     ? 'bg-red-900/40 border-red-500'
     : isWarning
     ? 'bg-yellow-900/30 border-yellow-500'
     : 'border-gray-700';
-
-  const etco2Low = s.etco2 > 0 && s.etco2 < 28;
-  const etco2High = s.etco2 > 55;
-  const etco2Alert = etco2Low || etco2High;
 
   return (
     <div className="h-full bg-black flex flex-col font-mono text-white overflow-hidden relative">
@@ -126,14 +130,15 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
       <div className="flex-1 overflow-y-auto">
         {/* ECG */}
         <TraceRow
+          onClick={() => setEditingLimit('hr')}
           icon={<Activity size={11} className="text-green-400" />}
           label="ECG II"
           labelColor="text-green-400"
           numberColor={
             s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea'
               ? 'text-red-500 animate-pulse'
-              : s.hr < 50 || s.hr > 120
-              ? 'text-yellow-400'
+              : s.hr < alarmLimits.hrLow || s.hr > alarmLimits.hrHigh
+              ? 'text-red-400 animate-pulse'
               : 'text-green-400'
           }
           numberSize={46}
@@ -159,10 +164,11 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
 
         {/* SpO2 */}
         <TraceRow
+          onClick={() => setEditingLimit('spo2')}
           icon={<Heart size={11} className={pulseBeat ? 'text-cyan-200' : 'text-cyan-400'} />}
           label="PLETH / SpO2"
           labelColor="text-cyan-400"
-          numberColor={s.spo2 < 90 ? 'text-red-500 animate-pulse' : s.spo2 < 95 ? 'text-yellow-400' : 'text-cyan-400'}
+          numberColor={s.spo2 < alarmLimits.spo2Low ? 'text-red-500 animate-pulse' : 'text-cyan-400'}
           numberSize={42}
           value={s.spo2 < 1 ? '---' : Math.round(s.spo2)}
           unit="%"
@@ -173,17 +179,18 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
 
         {/* EtCO2 */}
         <TraceRow
+          onClick={() => setEditingLimit('etco2')}
           icon={<Wind size={11} className="text-yellow-300" />}
           label="CAPNO / EtCO2"
           labelColor="text-yellow-300"
-          numberColor={etco2Alert ? 'text-red-400 animate-pulse' : 'text-yellow-300'}
+          numberColor={s.etco2 < alarmLimits.etco2Low || s.etco2 > alarmLimits.etco2High ? 'text-red-400 animate-pulse' : 'text-yellow-300'}
           numberSize={40}
           value={s.etco2 === 0 ? '---' : Math.round(s.etco2)}
           unit="mmHg"
           sub={`RR ${s.rr}`}
           chips={[
-            ...(etco2High ? [{ label: 'HIGH', color: 'bg-red-700 text-white animate-pulse' }] : []),
-            ...(etco2Low ? [{ label: 'LOW', color: 'bg-red-700 text-white animate-pulse' }] : []),
+            ...(s.etco2 > alarmLimits.etco2High ? [{ label: 'HIGH', color: 'bg-red-700 text-white animate-pulse' }] : []),
+            ...(s.etco2 < alarmLimits.etco2Low && s.etco2 > 0 ? [{ label: 'LOW', color: 'bg-red-700 text-white animate-pulse' }] : []),
             ...(s.isBronchospasm ? [{ label: 'BRONCHOSPASM', color: 'bg-red-700 text-white animate-pulse' }] : []),
           ]}
           canvas={(w) => (
@@ -202,7 +209,10 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
         />
 
         {/* NIBP */}
-        <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
+        <div 
+          className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2 cursor-pointer hover:bg-white/5 transition-colors"
+          onClick={() => setEditingLimit('bpSys')}
+        >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Radio size={11} className="text-gray-300" />
@@ -211,14 +221,14 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
             </div>
             <div className="flex items-center gap-3">
               <div className="text-right">
-                <div className={`font-black leading-none tabular-nums ${s.bpSys < 80 && s.bpSys > 0 ? 'text-red-400 animate-pulse' : s.bpSys > 165 ? 'text-yellow-400' : 'text-white'}`}
+                <div className={`font-black leading-none tabular-nums ${ (s.bpSys < alarmLimits.bpSysLow && s.bpSys > 0) || s.bpSys > alarmLimits.bpSysHigh ? 'text-red-400 animate-pulse' : 'text-white'}`}
                   style={{ fontSize: 30 }}>
                   {s.bpSys > 0 ? `${s.bpSys}/${s.bpDia}` : '---/---'}
                 </div>
                 <div className="text-gray-500 text-xs">(MAP {s.map || '--'})</div>
               </div>
               <button
-                onClick={cycleNIBP}
+                onClick={(e) => { e.stopPropagation(); cycleNIBP(); }}
                 disabled={nibpCycling}
                 className="text-xs px-2 py-1 border border-gray-600 text-gray-400 rounded hover:border-gray-400 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
@@ -273,27 +283,46 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
           </div>
         )}
 
-        {/* TOF */}
+        {/* TOF — twitch bars sized by tofRatio when nondepolarizing (fade pattern);
+                  uniform height when depolarizing (no fade) */}
         {modules.tof && (
           <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold tracking-widest" style={{ color: '#c084fc' }}>TOF</span>
                 <span className="text-xs text-gray-500">Train-of-Four</span>
+                {s.nmbType === 'depolarizing' && (
+                  <span className="text-xs px-1.5 rounded bg-green-900 text-green-300 font-bold">DEPOL · NO FADE</span>
+                )}
+                {s.nmbType === 'nondepolarizing' && (
+                  <span className="text-xs px-1.5 rounded bg-purple-900 text-purple-200 font-bold">
+                    NONDEPOL · FADE {Math.round(s.tofRatio * 100)}%
+                  </span>
+                )}
               </div>
-              <div className="flex items-center gap-2">
-                {[0, 1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="w-6 h-8 rounded transition-all duration-300"
-                    style={{
-                      background: i < s.tof ? '#c084fc' : '#1f1f2e',
-                      border: '1px solid',
-                      borderColor: i < s.tof ? '#c084fc' : '#3f3f5e',
-                      boxShadow: i < s.tof ? '0 0 8px #c084fc' : 'none',
-                    }}
-                  />
-                ))}
+              <div className="flex items-end gap-1.5">
+                {[0, 1, 2, 3].map((i) => {
+                  const present = i < s.tof;
+                  // For nondepolarizing block, each successive twitch fades; for
+                  // depolarizing block, all twitches are equal height.
+                  const fadeFactor = s.nmbType === 'nondepolarizing'
+                    ? Math.max(0.25, 1 - (i / 3) * (1 - s.tofRatio))
+                    : 1;
+                  const heightPx = present ? Math.round(28 * fadeFactor) : 6;
+                  return (
+                    <div
+                      key={i}
+                      className="w-5 rounded transition-all duration-300"
+                      style={{
+                        height: `${heightPx}px`,
+                        background: present ? '#c084fc' : '#1f1f2e',
+                        border: '1px solid',
+                        borderColor: present ? '#c084fc' : '#3f3f5e',
+                        boxShadow: present ? '0 0 8px #c084fc' : 'none',
+                      }}
+                    />
+                  );
+                })}
                 <span style={{ color: '#c084fc' }} className="font-black text-lg ml-1 tabular-nums">{s.tof}/4</span>
               </div>
             </div>
@@ -307,14 +336,28 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
               <div className="flex items-center gap-2">
                 <Gauge size={11} className="text-sky-300" />
                 <span className="text-sky-300 text-xs font-bold tracking-widest">VENT</span>
-                <span className="text-xs text-gray-500">{s.isVentilating ? 'VC · TV 8 mL/kg · RR 12 · PEEP 5' : 'Standby'}</span>
+                <span className="text-xs text-gray-500">
+                  {s.isVentilating
+                    ? `${s.ventMode} · ${s.ventMode === 'VC' ? `TV ${s.ventTV} mL` : `Pinsp ${s.ventPinsp}`} · RR ${s.ventRR} · PEEP ${s.ventPEEP} · I:E 1:${s.ventIE}`
+                    : 'Standby'}
+                </span>
               </div>
               <div className="flex items-center gap-3 text-xs">
                 <Stat label="PIP" value={`${Math.round(s.peakPressure)}`} unit="cm H2O" alert={s.peakPressure > 35} />
                 <Stat label="FiO2" value={`${Math.round(s.fio2 * 100)}`} unit="%" />
-                <Stat label="RR" value={`${s.rr}`} unit="/min" />
+                <Stat label="RR" value={`${Math.round(s.rr)}`} unit="/min" />
               </div>
             </div>
+            {/* Inhalation agent end-tidal % display */}
+            {(s.etSevoflurane > 0 || s.etIsoflurane > 0 || s.etDesflurane > 0 || s.etN2O > 0) && (
+              <div className="flex items-center gap-3 mt-1 text-xs text-emerald-300">
+                <span className="text-gray-500 tracking-widest">ET-AGENT</span>
+                {s.etSevoflurane > 0 && <span>Sevo {s.etSevoflurane.toFixed(1)}%</span>}
+                {s.etIsoflurane > 0 && <span>Iso {s.etIsoflurane.toFixed(1)}%</span>}
+                {s.etDesflurane > 0 && <span>Des {s.etDesflurane.toFixed(1)}%</span>}
+                {s.etN2O > 0 && <span>N₂O {Math.round(s.etN2O)}%</span>}
+              </div>
+            )}
           </div>
         )}
 
@@ -359,14 +402,50 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
         {s.seizures && <StatusBadge label="" value="SEIZURE" color="red" />}
         {s.sweating && <StatusBadge label="" value="DIAPHORETIC" color="orange" />}
         {s.isBronchospasm && <StatusBadge label="" value="BRONCHO" color="red" />}
+        {s.isLaryngospasm && <StatusBadge label="" value="LARYNGOSPASM" color="red" />}
         {s.status === 'dead' && <StatusBadge label="" value="DEATH" color="red" />}
       </div>
+
+      {/* Limit Setters */}
+      {editingLimit === 'hr' && (
+        <LimitSetter 
+          label="Heart Rate" 
+          low={alarmLimits.hrLow} high={alarmLimits.hrHigh}
+          onClose={() => setEditingLimit(null)}
+          onSave={(l, h) => setAlarmLimits({ hrLow: l, hrHigh: h })}
+        />
+      )}
+      {editingLimit === 'spo2' && (
+        <LimitSetter 
+          label="SpO2" 
+          low={alarmLimits.spo2Low} high={100} noHigh
+          onClose={() => setEditingLimit(null)}
+          onSave={(l) => setAlarmLimits({ spo2Low: l })}
+          max={100}
+        />
+      )}
+      {editingLimit === 'etco2' && (
+        <LimitSetter 
+          label="EtCO2" 
+          low={alarmLimits.etco2Low} high={alarmLimits.etco2High}
+          onClose={() => setEditingLimit(null)}
+          onSave={(l, h) => setAlarmLimits({ etco2Low: l, etco2High: h })}
+        />
+      )}
+      {editingLimit === 'bpSys' && (
+        <LimitSetter 
+          label="BP Systolic" 
+          low={alarmLimits.bpSysLow} high={alarmLimits.bpSysHigh}
+          onClose={() => setEditingLimit(null)}
+          onSave={(l, h) => setAlarmLimits({ bpSysLow: l, bpSysHigh: h })}
+        />
+      )}
     </div>
   );
 }
 
 function TraceRow({
-  icon, label, labelColor, numberColor, numberSize, value, unit, sub, chips, canvas, accent, height,
+  icon, label, labelColor, numberColor, numberSize, value, unit, sub, chips, canvas, accent, height, onClick,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -380,10 +459,14 @@ function TraceRow({
   accent?: React.ReactNode;
   canvas: (width: number) => React.ReactNode;
   height: number;
+  onClick?: () => void;
 }) {
   const [ref, w] = useContainerWidth();
   return (
-    <div className="flex-shrink-0 border-b border-gray-800/60">
+    <div 
+      className={`flex-shrink-0 border-b border-gray-800/60 ${onClick ? 'cursor-pointer hover:bg-white/5 transition-colors' : ''}`}
+      onClick={onClick}
+    >
       <div className="flex items-stretch">
         <div ref={ref} className="flex-1 px-2 pt-1 pb-0 min-w-0">
           <div className="flex items-center gap-1 mb-0.5 flex-wrap">

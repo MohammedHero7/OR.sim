@@ -1,4 +1,3 @@
-import React from 'react';
 import { CheckCircle, XCircle, BarChart3, Clock, Zap } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 
@@ -23,8 +22,9 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
     const airwayCount = actionLogs.filter((l) => l.actionType === 'airway').length;
     const actionCount = actionLogs.length;
 
-    const success =
-      selectedScenario && patientState.status === 'alive' && selectedScenario.successCriteria(patientState, actionLogs);
+    const success: boolean = !!(
+      selectedScenario && patientState.status === 'alive' && selectedScenario.successCriteria(patientState, actionLogs)
+    );
 
     const warnings: string[] = [];
 
