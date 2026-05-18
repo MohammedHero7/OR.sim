@@ -11,13 +11,6 @@ import ProcedureCompletion from './components/completion/ProcedureCompletion';
 import LibraryView from './components/library/LibraryView';
 import GroupsView from './components/groups/GroupsView';
 import SignInPanel from './components/auth/SignInPanel';
-import { EditorProvider, useEditor } from './editor/EditorContext';
-import EditableElement from './editor/wrappers/EditableElement';
-import EditorToolbar from './editor/ui/EditorToolbar';
-import PropertiesPanel from './editor/ui/PropertiesPanel';
-import DynamicLayer from './editor/ui/DynamicLayer';
-import GridOverlay from './editor/ui/GridOverlay';
-import EditModeToggle from './editor/ui/EditModeToggle';
 
 type View = 'scenarios' | 'simulator' | 'library' | 'groups';
 
@@ -75,7 +68,6 @@ function AppShell() {
             icon={<Users size={13} />}
             label="Groups"
           />
-          <EditModeToggle />
           {/* User chip */}
           <div className="hidden sm:flex items-center gap-1.5 ml-2 px-2 py-1 rounded bg-slate-800/60 border border-slate-700">
             {user.avatarUrl ? (
@@ -142,57 +134,30 @@ function AppShell() {
         />
       )}
 
-      <DynamicLayer />
-      <GridOverlay />
-      <EditorToolbar />
-      <PropertiesPanel />
     </div>
   );
 }
 
 function SimulatorLayout({ onShowCompletion }: { onShowCompletion: () => void }) {
-  const editor = useEditor();
-  // Responsive layout: stack vertically on phones, two-row grid on tablets+,
-  // four-pane on desktop.  Using utility classes so no JS measurement is
-  // needed and the layout reflows live as the window resizes.
   return (
-    <div
-      className="h-full relative grid grid-cols-1 lg:grid-cols-[minmax(180px,22%)_1fr] grid-rows-[auto_auto] lg:grid-rows-[55%_45%]"
-      onClick={() => editor.enabled && editor.setSelected(null)}
-    >
+    <div className="h-full relative grid grid-cols-1 lg:grid-cols-[minmax(180px,22%)_1fr] grid-rows-[auto_auto] lg:grid-rows-[55%_45%]">
       {/* Patient avatar */}
-      <EditableElement
-        id="panel.patient-avatar"
-        mode="transform"
-        className="overflow-hidden border-b border-gray-300 lg:border-r lg:border-b-0 min-h-[180px] lg:min-h-0"
-      >
+      <div className="overflow-hidden border-b border-gray-300 lg:border-r lg:border-b-0 min-h-[180px] lg:min-h-0">
         <PatientAvatar />
-      </EditableElement>
+      </div>
 
       {/* Vital monitor */}
-      <EditableElement
-        id="panel.vital-monitor"
-        mode="transform"
-        className="overflow-hidden border-b border-gray-300 min-h-[320px] lg:min-h-0"
-      >
+      <div className="overflow-hidden border-b border-gray-300 min-h-[320px] lg:min-h-0">
         <VitalMonitor onShowCompletion={onShowCompletion} />
-      </EditableElement>
+      </div>
 
       {/* Bottom: action timeline + interventions — stack on tablet, side-by-side on desktop */}
-      <EditableElement
-        id="panel.action-timeline"
-        mode="transform"
-        className="overflow-hidden border-b lg:border-b-0 lg:border-r border-gray-200 min-h-[200px] lg:min-h-0 lg:col-span-1"
-      >
+      <div className="overflow-hidden border-b lg:border-b-0 lg:border-r border-gray-200 min-h-[200px] lg:min-h-0 lg:col-span-1">
         <ActionTimeline />
-      </EditableElement>
-      <EditableElement
-        id="panel.interventions"
-        mode="transform"
-        className="overflow-hidden min-h-[300px] lg:min-h-0"
-      >
+      </div>
+      <div className="overflow-hidden min-h-[300px] lg:min-h-0">
         <InterventionsConsole />
-      </EditableElement>
+      </div>
     </div>
   );
 }
@@ -227,9 +192,7 @@ export default function App() {
   return (
     <AuthProvider>
       <SimulationProvider>
-        <EditorProvider>
-          <AppShell />
-        </EditorProvider>
+        <AppShell />
       </SimulationProvider>
     </AuthProvider>
   );
