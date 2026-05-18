@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Activity, ChevronRight, Star, AlertTriangle, BookOpen } from 'lucide-react';
 import { useSim } from '../context/SimulationContext';
 import { SCENARIOS } from '../data/scenarios';
@@ -46,7 +46,7 @@ export default function ScenarioSelector() {
               <Activity size={22} className="text-green-400" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-white tracking-tight">Project Monica</h1>
+              <h1 className="text-2xl font-bold text-white tracking-tight">MedSick</h1>
               <p className="text-sm text-slate-400">Anesthesia OR Simulator — High-Fidelity Clinical Training</p>
             </div>
           </div>
