@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "npx vite build && npx esbuild ./server.ts --bundle --platform=node --format=cjs --external:express --external:esbuild --external:lightningcss --sourcemap --outfile=dist/server.cjs",
+    "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "start": "node dist/server.cjs"
+    "start": "node server.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
