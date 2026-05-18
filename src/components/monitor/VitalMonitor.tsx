@@ -223,9 +223,9 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
               <div className="text-right">
                 <div className={`font-black leading-none tabular-nums ${ (s.bpSys < alarmLimits.bpSysLow && s.bpSys > 0) || s.bpSys > alarmLimits.bpSysHigh ? 'text-red-400 animate-pulse' : 'text-white'}`}
                   style={{ fontSize: 30 }}>
-                  {s.bpSys > 0 ? `${s.bpSys}/${s.bpDia}` : '---/---'}
+                  {s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '---/---'}
                 </div>
-                <div className="text-gray-500 text-xs">(MAP {s.map || '--'})</div>
+                <div className="text-gray-500 text-xs">(MAP {s.map > 0 ? Math.round(s.map) : '--'})</div>
               </div>
               <button
                 onClick={(e) => { e.stopPropagation(); cycleNIBP(); }}
@@ -246,9 +246,9 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
             labelColor="text-red-400"
             numberColor="text-red-400"
             numberSize={24}
-            value={s.bpSys > 0 ? `${s.bpSys}/${s.bpDia}` : '---'}
+            value={s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '---'}
             unit="mmHg"
-            sub={`MAP ${s.map || '--'}`}
+            sub={`MAP ${s.map > 0 ? Math.round(s.map) : '--'}`}
             canvas={(w) => <ABPCanvas bpSys={s.bpSys} bpDia={s.bpDia} hr={s.hr} width={w} height={52} />}
             height={52}
           />
