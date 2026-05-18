@@ -14,11 +14,9 @@
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
     "@supabase/supabase-js": "^2.57.4",
-    // REMOVED: "@google/generative-ai": "^0.x.x",
     "@types/three": "^0.160.0",
     "esbuild": "^0.28.0",
     "express": "^4.21.1",
-    // Pinned version to avoid unexpected issues with ^
     "firebase": "12.13.0",
     "lucide-react": "^0.344.0",
     "motion": "^12.39.0",
