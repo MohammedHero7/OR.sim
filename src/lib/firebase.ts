@@ -1,8 +1,8 @@
+// src/lib/firebase.ts
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-// REMOVE THIS LINE: import { GoogleGenerativeAI } from '@google/generative-ai';
-// ADD THESE LINES for Firebase AI Logic:
+// THIS IS THE CORRECT IMPORT FOR FIREBASE AI LOGIC
 import { getGenerativeModel, getVertexAI } from 'firebase/vertexai-preview';
 
 
@@ -16,19 +16,20 @@ const firebaseConfig = {
   firestoreDatabaseId: import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID,
 };
 
+// Initialize Firebase App
 const app = initializeApp(firebaseConfig);
+
+// Export other Firebase services
 export const auth = getAuth(app);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const googleProvider = new GoogleAuthProvider();
 
 // Initialize Gemini AI using Firebase AI Logic
-// REMOVE THIS LINE: const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY);
-// REMOVE THIS LINE: export const generativeModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-// ADD THESE LINES:
+// No direct API key needed here for client-side via Firebase AI Logic
 const vertexAI = getVertexAI(app);
 export const generativeModel = getGenerativeModel(vertexAI, { model: 'gemini-1.5-flash' });
 
-
+// --- Your existing Firestore error handling and types ---
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
