@@ -13,6 +13,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
+import { CustomScenario } from '../../types';
 import {
   Group,
   GroupMember,
@@ -29,10 +30,14 @@ import {
   joinGroup,
   readInviteFromUrl,
   clearInviteFromUrl,
+  updateMemberPermission,
 } from '../../lib/groups';
 import { SCENARIOS } from '../../data/scenarios';
 import { REGIONAL_TECHNIQUES } from '../../data/regional';
 import { useSim } from '../../context/SimulationContext';
+import ScenarioBuilder from './ScenarioBuilder';
+import CaseAttemptsModal from './CaseAttemptsModal';
+import { listGroupScenarios, customScenarioToRuntime } from '../../lib/customScenarios';
 
 export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () => void }) {
   const { user } = useAuth();
@@ -252,12 +257,16 @@ function GroupDetail({
 }) {
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [cases, setCases] = useState<CaseRecord[]>([]);
+  const [customScenarios, setCustomScenarios] = useState<CustomScenario[]>([]);
   const [showInvite, setShowInvite] = useState(false);
   const [showAddCase, setShowAddCase] = useState(false);
+  const [showScenarioBuilder, setShowScenarioBuilder] = useState(false);
+  const [caseAttemptsModal, setCaseAttemptsModal] = useState<{ caseId: string } | null>(null);
 
   const refresh = useCallback(async () => {
     setMembers(await listMembers(group.id));
     setCases(await listCases(group.id));
+    setCustomScenarios(await listGroupScenarios(group.id));
   }, [group.id]);
 
   useEffect(() => {
@@ -287,17 +296,25 @@ function GroupDetail({
             <UserPlus size={14} /> Invite
           </button>
           {isOwner && (
-            <button
-              onClick={async () => {
-                if (confirm(`Delete group "${group.name}"?`)) {
-                  await deleteGroup(group.id);
-                  onDeleted();
-                }
-              }}
-              className="flex items-center gap-1.5 border border-red-300 text-red-700 hover:bg-red-50 text-sm font-semibold px-3 py-2 rounded-lg"
-            >
-              <Trash2 size={14} /> Delete
-            </button>
+            <>
+              <button
+                onClick={() => setShowScenarioBuilder(true)}
+                className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-3 py-2 rounded-lg"
+              >
+                <Plus size={14} /> New Scenario
+              </button>
+              <button
+                onClick={async () => {
+                  if (confirm(`Delete group "${group.name}"?`)) {
+                    await deleteGroup(group.id);
+                    onDeleted();
+                  }
+                }}
+                className="flex items-center gap-1.5 border border-red-300 text-red-700 hover:bg-red-50 text-sm font-semibold px-3 py-2 rounded-lg"
+              >
+                <Trash2 size={14} /> Delete
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -357,13 +374,15 @@ function GroupDetail({
                 key={c.id}
                 caseRec={c}
                 isOwner={isOwner}
+                groupId={group.id}
                 onDelete={async () => {
                   if (confirm(`Delete case "${c.title}"?`)) {
-                    await deleteCase(c.id, activeGroup.id);
+                    await deleteCase(c.id, group.id);
                     refresh();
                   }
                 }}
                 onOpen={onOpenSimulator}
+                onShowAttempts={(caseId) => setCaseAttemptsModal({ caseId })}
               />
             ))}
           </div>
@@ -374,11 +393,30 @@ function GroupDetail({
       {showAddCase && (
         <AddCaseModal
           groupId={group.id}
+          customScenarios={customScenarios}
           onClose={() => setShowAddCase(false)}
           onCreated={() => {
             setShowAddCase(false);
             refresh();
           }}
+        />
+      )}
+      {showScenarioBuilder && (
+        <ScenarioBuilder
+          groupId={group.id}
+          userId={group.ownerId}
+          onSave={() => {
+            setShowScenarioBuilder(false);
+            refresh();
+          }}
+          onClose={() => setShowScenarioBuilder(false)}
+        />
+      )}
+      {caseAttemptsModal && (
+        <CaseAttemptsModal
+          groupId={group.id}
+          caseId={caseAttemptsModal.caseId}
+          onClose={() => setCaseAttemptsModal(null)}
         />
       )}
     </>
@@ -492,10 +530,12 @@ function AddCaseModal({
   groupId,
   onClose,
   onCreated,
+  customScenarios = [],
 }: {
   groupId: string;
   onClose: () => void;
   onCreated: () => void;
+  customScenarios?: CustomScenario[];
 }) {
   const [title, setTitle] = useState('');
   const [scenarioId, setScenarioId] = useState(SCENARIOS[0]?.id ?? '');
@@ -549,11 +589,22 @@ function AddCaseModal({
             onChange={(e) => setScenarioId(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400 bg-white"
           >
-            {SCENARIOS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} — {s.difficulty}
-              </option>
-            ))}
+            <optgroup label="Built-in scenarios">
+              {SCENARIOS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} — {s.difficulty}
+                </option>
+              ))}
+            </optgroup>
+            {customScenarios.length > 0 && (
+              <optgroup label="Custom scenarios">
+                {customScenarios.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} — {s.difficulty} (Custom)
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </Field>
 
@@ -637,17 +688,21 @@ function CaseCard({
   isOwner,
   onDelete,
   onOpen,
+  groupId,
+  onShowAttempts,
 }: {
   caseRec: CaseRecord;
   isOwner: boolean;
   onDelete: () => void;
   onOpen: () => void;
+  groupId: string;
+  onShowAttempts: (caseId: string) => void;
 }) {
   const scenario = SCENARIOS.find((s) => s.id === caseRec.scenarioId);
   const regional = caseRec.regionalTechniqueId
     ? REGIONAL_TECHNIQUES.find((r) => r.id === caseRec.regionalTechniqueId)
     : null;
-  const { startSimulation } = useSim();
+  const { startSimulation, setActiveGroupCase } = useSim();
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-3">
@@ -672,10 +727,19 @@ function CaseCard({
       {caseRec.notes && (
         <p className="mt-2 text-xs text-gray-600 line-clamp-3">{caseRec.notes}</p>
       )}
-      <div className="mt-3 flex justify-end">
+      <div className="mt-3 flex justify-end gap-2">
+        {isOwner && (
+          <button
+            onClick={() => onShowAttempts(caseRec.id)}
+            className="text-xs font-semibold text-purple-700 hover:text-purple-900"
+          >
+            Attempts
+          </button>
+        )}
         <button
           onClick={() => {
             if (scenario) {
+              setActiveGroupCase(groupId, caseRec.id);
               startSimulation(scenario);
               onOpen();
             }

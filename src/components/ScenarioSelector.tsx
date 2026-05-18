@@ -3,9 +3,10 @@ import { Activity, ChevronRight, Star, AlertTriangle, BookOpen, CheckCircle } fr
 import { useSim } from '../context/SimulationContext';
 import { useAuth } from '../auth/AuthContext';
 import { SCENARIOS } from '../data/scenarios';
-import { Scenario, ScenarioCategory, ScenarioScore } from '../types';
+import { Scenario, ScenarioCategory, ScenarioScore, CustomScenario } from '../types';
 import { db } from '../lib/firebase';
 import { collection, getDocs } from 'firebase/firestore';
+import { listPersonalScenarios, customScenarioToRuntime } from '../lib/customScenarios';
 
 const CATEGORY_LABELS: Record<ScenarioCategory, string> = {
   airway: 'Airway / Respiratory',
@@ -36,9 +37,10 @@ export default function ScenarioSelector() {
   const { user } = useAuth();
   const [selectedCategory, setSelectedCategory] = useState<ScenarioCategory | 'all'>('all');
   const [scores, setScores] = useState<ScenarioScore[]>([]);
+  const [customScenarios, setCustomScenarios] = useState<CustomScenario[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch scores from Firebase
+  // Fetch scores and custom scenarios from Firebase
   useEffect(() => {
     const fetchScores = async () => {
       if (!user) {
@@ -55,8 +57,13 @@ export default function ScenarioSelector() {
         } as ScenarioScore));
         setScores(fetchedScores);
         console.log('Loaded scenario scores:', fetchedScores);
+
+        // Fetch custom scenarios
+        const scenarios = await listPersonalScenarios(user.id);
+        setCustomScenarios(scenarios);
+        console.log('Loaded custom scenarios:', scenarios);
       } catch (error) {
-        console.error('Failed to fetch scores:', error);
+        console.error('Failed to fetch scores/scenarios:', error);
       } finally {
         setLoading(false);
       }
@@ -166,6 +173,20 @@ export default function ScenarioSelector() {
               score={scoreMap.get(scenario.id)}
             />
           ))}
+          {customScenarios.length > 0 && (
+            <>
+              {customScenarios.map((cs) => (
+                <ScenarioCard
+                  key={cs.id}
+                  scenario={customScenarioToRuntime(cs)}
+                  onStart={() => startSimulation(customScenarioToRuntime(cs))}
+                  isActive={selectedScenario?.id === cs.id && isRunning}
+                  score={scoreMap.get(cs.id)}
+                  isCustom
+                />
+              ))}
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -177,11 +198,13 @@ function ScenarioCard({
   onStart,
   isActive,
   score,
+  isCustom,
 }: {
   scenario: Scenario;
   onStart: () => void;
   isActive: boolean;
   score?: ScenarioScore;
+  isCustom?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -199,6 +222,11 @@ function ScenarioCard({
           <div className="flex items-center gap-2">
             <span className="text-lg">{CATEGORY_ICONS[scenario.category]}</span>
             <span className="text-xs text-slate-500 uppercase tracking-wider">{CATEGORY_LABELS[scenario.category]}</span>
+            {isCustom && (
+              <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-500/30 text-indigo-300 font-semibold">
+                Custom
+              </span>
+            )}
           </div>
           <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${DIFFICULTY_COLORS[scenario.difficulty]}`}>
             {scenario.difficulty}

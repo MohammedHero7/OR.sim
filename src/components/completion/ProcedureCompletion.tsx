@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { ScenarioScore } from '../../types';
 import { db } from '../../lib/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { saveCaseAttempt } from '../../lib/caseAttempts';
 
 interface CompletionStats {
   success: boolean;
@@ -23,7 +24,7 @@ interface CompletionStats {
 }
 
 export default function ProcedureCompletion({ onContinue }: { onContinue: () => void }) {
-  const { patientState, actionLogs, elapsedSeconds, selectedScenario, stopSimulation } = useSim();
+  const { patientState, actionLogs, elapsedSeconds, selectedScenario, stopSimulation, activeGroupCase } = useSim();
   const { user } = useAuth();
 
   const stats = calculateStats();
@@ -57,6 +58,40 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
       saveScore();
     }
   }, [selectedScenario, user, stats.score, stats.success]);
+
+  // Save case attempt for group assignments
+  useEffect(() => {
+    if (!selectedScenario || !user || !activeGroupCase) return;
+
+    const saveAttempt = async () => {
+      try {
+        await saveCaseAttempt({
+          id: crypto.randomUUID(),
+          caseId: activeGroupCase.caseId,
+          groupId: activeGroupCase.groupId,
+          userId: user.id,
+          displayName: user.displayName,
+          scenarioId: selectedScenario.id,
+          score: stats.score,
+          success: stats.success,
+          actionLogs: actionLogs.map((l) => ({
+            id: l.id,
+            elapsedSeconds: l.elapsedSeconds,
+            actionType: l.actionType,
+            description: l.description,
+            details: l.details,
+            timestamp: l.timestamp.toISOString(),
+          })),
+          elapsedSeconds,
+          completedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        console.error('Failed to save case attempt:', error);
+      }
+    };
+
+    saveAttempt();
+  }, [selectedScenario, user, activeGroupCase, stats.score, stats.success, actionLogs, elapsedSeconds]);
 
   function calculateStats(): CompletionStats {
     const timeMinutes = Math.round(elapsedSeconds / 60);

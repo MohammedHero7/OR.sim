@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect, AlarmLimits, AlarmPriority } from '../types';
+import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect, AlarmLimits, AlarmPriority, ScriptedEvent, ScriptedTriggerEvent } from '../types';
 import { tickPatientState, applyMedicationEffect } from '../engine/physiologyEngine';
 import { getMedById } from '../data/pharmacology';
 import { monitorAudio } from '../engine/monitorAudio';
@@ -104,6 +104,17 @@ const defaultState: PatientState = {
   isAutoregulationBroken: false,
 };
 
+function evalOp(left: any, op: string, right: any): boolean {
+  switch (op) {
+    case '<': return left < right;
+    case '<=': return left <= right;
+    case '>': return left > right;
+    case '>=': return left >= right;
+    case '==': return left === right;
+    default: return false;
+  }
+}
+
 const SimContext = createContext<SimContextValue | null>(null);
 
 export function SimulationProvider({ children }: { children: React.ReactNode }) {
@@ -124,6 +135,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     etco2High: 50,
   });
   const [alarmPriority, setAlarmPriority] = useState<AlarmPriority>('none');
+
+  // Refs for tracking scripted events and group case context
+  const firedEventsRef = useRef<Set<string>>(new Set());
+  const activeGroupCaseRef = useRef<{ groupId: string; caseId: string } | null>(null);
+  const [activeGroupCase, setActiveGroupCase] = useState<{ groupId: string; caseId: string } | null>(null);
 
   const setAlarmLimits = useCallback((limits: Partial<AlarmLimits>) => {
     setAlarmLimitsState(prev => ({ ...prev, ...limits }));
@@ -231,6 +247,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       ...scenario.initialState,
     };
 
+    firedEventsRef.current = new Set();
     setPatientState(initialState);
     setActionLogs([]);
     setElapsedSeconds(0);
@@ -285,6 +302,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   }, [addLog]);
 
   const resetSimulation = useCallback(() => {
+    firedEventsRef.current = new Set();
     setIsRunning(false);
     setPatientState(defaultState);
     setActionLogs([]);
@@ -619,6 +637,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     setPatientState((prev) => applyMedicationEffect(prev, partial));
   }, []);
 
+  const setActiveGroupCaseCallback = useCallback((groupId: string, caseId: string) => {
+    activeGroupCaseRef.current = { groupId, caseId };
+    setActiveGroupCase({ groupId, caseId });
+  }, []);
+
   // Main simulation tick — only the HOST runs this. Viewers receive
   // patientState updates over Socket.IO and mirror them.
   useEffect(() => {
@@ -639,6 +662,28 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
           });
           addLog('system', `Crisis trigger: ${selectedScenario.name}`);
         }
+
+        // Handle scripted events (medication, airway, timed state changes)
+        const scripted = (selectedScenario as any)?.scriptedEvents as ScriptedEvent[] ?? [];
+        for (const evt of scripted) {
+          if (evt.type === 'trigger') continue; // triggers handled in separate useEffect
+          if (firedEventsRef.current.has(evt.id)) continue;
+          if (next >= evt.atSeconds) {
+            firedEventsRef.current.add(evt.id);
+            if (evt.type === 'medication') {
+              const medEvt = evt as any;
+              administerMedication(medEvt.medId, medEvt.speed, medEvt.dose);
+            } else if (evt.type === 'airway') {
+              const airEvt = evt as any;
+              performAirwayAction(airEvt.action);
+            } else if (evt.type === 'timed_state_change') {
+              const stateEvt = evt as any;
+              setPatientState((prev) => applyMedicationEffect(prev, stateEvt.statePatch));
+              addLog('system', stateEvt.label ?? 'Scripted state change');
+            }
+          }
+        }
+
         return next;
       });
 
@@ -646,7 +691,24 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isRunning, isHost, selectedScenario, addLog]);
+  }, [isRunning, isHost, selectedScenario, addLog, administerMedication, performAirwayAction]);
+
+  // Trigger evaluation — check condition-based scripted events
+  useEffect(() => {
+    if (!isRunning || !isHost) return;
+    const scripted = (selectedScenario as any)?.scriptedEvents as ScriptedEvent[] ?? [];
+    for (const evt of scripted.filter(e => e.type === 'trigger')) {
+      const te = evt as ScriptedTriggerEvent;
+      if (te.oneShot && firedEventsRef.current.has(te.id)) continue;
+      const val = (patientState as any)[te.conditionVital];
+      const met = evalOp(val, te.conditionOperator, te.conditionValue);
+      if (met) {
+        setPatientState(s => applyMedicationEffect(s, te.statePatch));
+        addLog('system', `Trigger: ${te.conditionVital} ${te.conditionOperator} ${te.conditionValue}`);
+        if (te.oneShot) firedEventsRef.current.add(te.id);
+      }
+    }
+  }, [patientState, isRunning, isHost, selectedScenario, addLog]);
 
   // ---- Socket.IO wiring ----------------------------------------------------
   // Connect once. Receive snapshot/state/action/scenario events. Broadcast
@@ -813,6 +875,8 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         peerCount,
         roomId,
         shareLink,
+        setActiveGroupCase: setActiveGroupCaseCallback,
+        activeGroupCase,
       }}
     >
       {children}
