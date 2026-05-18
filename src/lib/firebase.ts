@@ -1,7 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+// REMOVE THIS LINE: import { GoogleGenerativeAI } from '@google/generative-ai';
+// ADD THESE LINES for Firebase AI Logic:
+import { getGenerativeModel, getVertexAI } from 'firebase/vertexai-preview';
+
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -18,9 +21,13 @@ export const auth = getAuth(app);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const googleProvider = new GoogleAuthProvider();
 
-// Initialize Gemini AI
-const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY);
-export const generativeModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+// Initialize Gemini AI using Firebase AI Logic
+// REMOVE THIS LINE: const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY);
+// REMOVE THIS LINE: export const generativeModel = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+// ADD THESE LINES:
+const vertexAI = getVertexAI(app);
+export const generativeModel = getGenerativeModel(vertexAI, { model: 'gemini-1.5-flash' });
+
 
 export enum OperationType {
   CREATE = 'create',
