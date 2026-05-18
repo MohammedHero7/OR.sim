@@ -57,24 +57,36 @@ User request: "${userPrompt}"`;
     let scenarioData;
     try {
       scenarioData = JSON.parse(responseText);
-    } catch {
+    } catch (parseError) {
       // Try to extract JSON from markdown code blocks
       const jsonMatch = responseText.match(/```(?:json)?\s*([\s\S]*?)```/);
       if (jsonMatch && jsonMatch[1]) {
-        scenarioData = JSON.parse(jsonMatch[1].trim());
+        try {
+          scenarioData = JSON.parse(jsonMatch[1].trim());
+        } catch (blockParseError) {
+          console.error('Failed to parse JSON from code block:', blockParseError);
+          console.error('Raw response:', responseText);
+          return null;
+        }
       } else {
-        console.error('Failed to parse AI response:', responseText);
+        console.error('Failed to parse AI response - no JSON found:', responseText);
         return null;
       }
+    }
+
+    // Validate required fields
+    if (!scenarioData.title || !scenarioData.category || !scenarioData.difficulty) {
+      console.error('Missing required fields in AI response:', scenarioData);
+      return null;
     }
 
     // Map response to CustomScenario
     const customScenario: CustomScenario = {
       id: uuidv4(),
       name: scenarioData.title,
-      category: scenarioData.category,
-      description: scenarioData.description,
-      difficulty: scenarioData.difficulty,
+      category: scenarioData.category || 'routine',
+      description: scenarioData.description || '',
+      difficulty: scenarioData.difficulty || 'beginner',
       initialState: scenarioData.initialStatePatch as Partial<PatientState>,
       scriptedEvents: (scenarioData.scriptedEvents || []) as ScriptedEvent[],
       successCriteria: {
@@ -85,12 +97,12 @@ User request: "${userPrompt}"`;
       },
       hints: scenarioData.hints || [],
       patientInfo: {
-        name: scenarioData.patientName,
-        age: scenarioData.patientAge,
-        weight: scenarioData.patientWeight,
-        height: scenarioData.patientHeight,
-        asa: scenarioData.patientAsa,
-        procedure: scenarioData.procedure,
+        name: scenarioData.patientName || 'Patient',
+        age: scenarioData.patientAge || 45,
+        weight: scenarioData.patientWeight || 75,
+        height: scenarioData.patientHeight || 175,
+        asa: scenarioData.patientAsa || 2,
+        procedure: scenarioData.procedure || 'General Surgery',
         allergies: scenarioData.allergies || ['NKDA'],
       },
       createdBy: userId,
