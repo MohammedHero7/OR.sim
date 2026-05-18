@@ -16,6 +16,7 @@
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
     "@supabase/supabase-js": "^2.57.4",
+    "@google/generative-ai": "^0.x.x",
     "@types/three": "^0.160.0",
     "esbuild": "^0.28.0",
     "express": "^4.21.1",
