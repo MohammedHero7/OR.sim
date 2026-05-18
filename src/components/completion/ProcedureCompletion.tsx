@@ -326,8 +326,11 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
         {/* Actions */}
         <div className="px-8 py-6 flex gap-3">
           <button
-            onClick={onContinue}
-            className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition-colors"
+            onClick={() => {
+              console.log('Continue button clicked');
+              onContinue();
+            }}
+            className="flex-1 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold py-3 rounded-lg transition-colors cursor-pointer z-50"
           >
             Continue to Scenarios
           </button>
