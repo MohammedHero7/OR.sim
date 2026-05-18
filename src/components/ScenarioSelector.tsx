@@ -54,6 +54,7 @@ export default function ScenarioSelector() {
           completedAt: new Date(doc.data().completedAt),
         } as ScenarioScore));
         setScores(fetchedScores);
+        console.log('Loaded scenario scores:', fetchedScores);
       } catch (error) {
         console.error('Failed to fetch scores:', error);
       } finally {
@@ -62,6 +63,27 @@ export default function ScenarioSelector() {
     };
 
     fetchScores();
+  }, [user]);
+
+  // Poll for new scores every 3 seconds when component is visible
+  useEffect(() => {
+    if (!user) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const scoresCollectionRef = collection(db, 'users', user.id, 'scenarioScores');
+        const snapshot = await getDocs(scoresCollectionRef);
+        const fetchedScores: ScenarioScore[] = snapshot.docs.map((doc) => ({
+          ...doc.data(),
+          completedAt: new Date(doc.data().completedAt),
+        } as ScenarioScore));
+        setScores(fetchedScores);
+      } catch (error) {
+        console.error('Failed to refresh scores:', error);
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
   }, [user]);
 
   const scoreMap = useMemo(
