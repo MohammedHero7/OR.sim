@@ -23,7 +23,7 @@ interface CompletionStats {
 }
 
 export default function ProcedureCompletion({ onContinue }: { onContinue: () => void }) {
-  const { patientState, actionLogs, elapsedSeconds, selectedScenario } = useSim();
+  const { patientState, actionLogs, elapsedSeconds, selectedScenario, stopSimulation } = useSim();
   const { user } = useAuth();
 
   const stats = calculateStats();
@@ -327,7 +327,7 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
         <div className="px-8 py-6 flex gap-3">
           <button
             onClick={() => {
-              console.log('Continue button clicked');
+              stopSimulation();
               onContinue();
             }}
             className="flex-1 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold py-3 rounded-lg transition-colors cursor-pointer z-50"

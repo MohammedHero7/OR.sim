@@ -45,13 +45,22 @@ function AppShell() {
         <div className="flex items-center gap-1">
           <NavBtn
             active={view === 'scenarios'}
-            onClick={() => setView('scenarios')}
+            onClick={() => {
+              if (!isRunning) {
+                setView('scenarios');
+              }
+            }}
             icon={<List size={13} />}
             label="Scenarios"
+            disabled={isRunning}
           />
           <NavBtn
             active={view === 'simulator'}
-            onClick={() => setView('simulator')}
+            onClick={() => {
+              if (selectedScenario) {
+                setView('simulator');
+              }
+            }}
             icon={<LayoutGrid size={13} />}
             label="Simulator"
             disabled={!selectedScenario}
