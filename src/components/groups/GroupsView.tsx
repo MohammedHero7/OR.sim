@@ -83,57 +83,68 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
   const activeGroup = groups.find((g) => g.id === activeGroupId);
 
   return (
-    <div className="h-full overflow-y-auto bg-gray-50">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
+    <div className="h-full overflow-y-auto bg-gradient-to-br from-blue-950 via-slate-900 to-slate-950">
+      {/* Animated background effects */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse" />
+        <div className="absolute -bottom-32 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse" />
+      </div>
+
+      <div className="relative z-10 max-w-6xl mx-auto px-6 py-8">
         {!activeGroup ? (
           <>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2 text-blue-700">
-                <Users size={20} />
-                <h1 className="text-xl font-bold">Groups & Cases</h1>
+            <div className="flex items-center justify-between mb-8">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center shadow-lg">
+                  <Users size={22} className="text-white" />
+                </div>
+                <div>
+                  <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">Groups & Cases</h1>
+                  <p className="text-xs text-slate-400 mt-0.5">Organize scenarios and track student progress</p>
+                </div>
               </div>
               <button
                 onClick={() => setShowCreate(true)}
-                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-3 py-2 rounded-lg"
+                className="flex items-center gap-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg shadow-purple-500/30 transition-all transform hover:scale-105"
               >
-                <Plus size={14} /> New group
+                <Plus size={16} /> New Group
               </button>
             </div>
 
             {autoJoinNote && (
-              <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-                {autoJoinNote}
+              <div className="mb-6 rounded-xl border border-emerald-400/50 bg-emerald-500/20 backdrop-blur-sm px-4 py-3 text-sm text-emerald-200">
+                ✓ {autoJoinNote}
               </div>
             )}
 
-            <p className="text-sm text-gray-500 mb-4">
-              Create a group to organise scenarios for your trainees, share an invite link,
+            <p className="text-sm text-slate-300 mb-8">
+              Create a group to organize scenarios for your trainees, share an invite link,
               and track which cases each student is working through.
             </p>
 
             {groups.length === 0 ? (
-              <div className="bg-white rounded-xl border border-dashed border-gray-300 p-10 text-center">
-                <Users size={28} className="mx-auto text-gray-400 mb-3" />
-                <p className="text-sm text-gray-500">
-                  No groups yet. Create one to get an invite link.
+              <div className="bg-white/5 rounded-xl border border-white/20 backdrop-blur-sm p-12 text-center">
+                <Users size={32} className="mx-auto text-slate-400 mb-3" />
+                <p className="text-sm text-slate-300">
+                  No groups yet. Create one to get started.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {groups.map((g) => (
                   <button
                     key={g.id}
                     onClick={() => setActiveGroupId(g.id)}
-                    className="text-left bg-white rounded-lg border border-gray-200 hover:border-blue-400 hover:shadow-md transition-all p-4"
+                    className="text-left bg-gradient-to-br from-white/10 to-white/5 rounded-xl border border-white/20 hover:border-purple-400/50 hover:bg-white/15 shadow-lg hover:shadow-purple-500/20 transition-all transform hover:scale-105 p-5"
                   >
-                    <div className="font-bold text-gray-900">{g.name}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">
-                      Owner: {g.ownerName}
+                    <div className="font-bold text-white text-lg">{g.name}</div>
+                    <div className="text-xs text-slate-400 mt-1">
+                      Owner: <span className="text-slate-300 font-semibold">{g.ownerName}</span>
                     </div>
-                    <div className="text-xs text-gray-400 mt-1">
-                      Code <span className="font-mono text-gray-600">{g.inviteCode}</span>
+                    <div className="text-xs text-slate-400 mt-2">
+                      Code: <span className="font-mono text-purple-300 font-bold">{g.inviteCode}</span>
                     </div>
-                    <div className="flex items-center gap-1 text-xs text-blue-600 mt-3 font-semibold">
+                    <div className="flex items-center gap-1 text-xs text-purple-300 mt-4 font-semibold hover:text-purple-200">
                       Manage <ChevronRight size={12} />
                     </div>
                   </button>
@@ -202,14 +213,14 @@ function CreateGroupModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl"
+        className="bg-gradient-to-br from-slate-800/95 to-slate-900/95 rounded-xl max-w-md w-full p-6 shadow-2xl border border-white/20"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between mb-3">
-          <h2 className="text-lg font-bold">Create a group</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
+        <div className="flex items-start justify-between mb-4">
+          <h2 className="text-lg font-bold text-white">Create a Group</h2>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
             <X size={18} />
           </button>
         </div>
@@ -220,17 +231,17 @@ function CreateGroupModal({
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
           placeholder='e.g. "CA-1 Spring Block 2026"'
-          className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400"
+          className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
         />
-        {error && <div className="mt-2 text-xs text-red-600">{error}</div>}
-        <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800">
+        {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+        <div className="mt-5 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium">
             Cancel
           </button>
           <button
             onClick={submit}
             disabled={busy}
-            className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg disabled:opacity-50"
+            className="px-4 py-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all shadow-lg shadow-purple-500/30"
           >
             Create
           </button>
