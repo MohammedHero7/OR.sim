@@ -1,8 +1,11 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Activity, ChevronRight, Star, AlertTriangle, BookOpen, CheckCircle } from 'lucide-react';
 import { useSim } from '../context/SimulationContext';
+import { useAuth } from '../auth/AuthContext';
 import { SCENARIOS } from '../data/scenarios';
 import { Scenario, ScenarioCategory, ScenarioScore } from '../types';
+import { db } from '../lib/firebase';
+import { collection, getDocs } from 'firebase/firestore';
 
 const CATEGORY_LABELS: Record<ScenarioCategory, string> = {
   airway: 'Airway / Respiratory',
@@ -30,12 +33,36 @@ const CATEGORY_ORDER: ScenarioCategory[] = ['routine', 'airway', 'cardiovascular
 
 export default function ScenarioSelector() {
   const { startSimulation, isRunning, selectedScenario } = useSim();
+  const { user } = useAuth();
   const [selectedCategory, setSelectedCategory] = useState<ScenarioCategory | 'all'>('all');
+  const [scores, setScores] = useState<ScenarioScore[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const scores: ScenarioScore[] = useMemo(
-    () => JSON.parse(localStorage.getItem('scenarioScores') || '[]'),
-    []
-  );
+  // Fetch scores from Firebase
+  useEffect(() => {
+    const fetchScores = async () => {
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const scoresCollectionRef = collection(db, 'users', user.id, 'scenarioScores');
+        const snapshot = await getDocs(scoresCollectionRef);
+        const fetchedScores: ScenarioScore[] = snapshot.docs.map((doc) => ({
+          ...doc.data(),
+          completedAt: new Date(doc.data().completedAt),
+        } as ScenarioScore));
+        setScores(fetchedScores);
+      } catch (error) {
+        console.error('Failed to fetch scores:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchScores();
+  }, [user]);
 
   const scoreMap = useMemo(
     () => new Map(scores.map((s) => [s.scenarioId, s])),

@@ -1,7 +1,10 @@
 import { CheckCircle, XCircle, BarChart3, Clock, Zap } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSim } from '../../context/SimulationContext';
+import { useAuth } from '../../auth/AuthContext';
 import { ScenarioScore } from '../../types';
+import { db } from '../../lib/firebase';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 
 interface CompletionStats {
   success: boolean;
@@ -21,32 +24,39 @@ interface CompletionStats {
 
 export default function ProcedureCompletion({ onContinue }: { onContinue: () => void }) {
   const { patientState, actionLogs, elapsedSeconds, selectedScenario } = useSim();
+  const { user } = useAuth();
 
   const stats = calculateStats();
 
-  // Save score to localStorage
+  // Save score to Firebase
   useEffect(() => {
-    if (selectedScenario) {
-      const scores: ScenarioScore[] = JSON.parse(localStorage.getItem('scenarioScores') || '[]');
-      const existingIndex = scores.findIndex((s) => s.scenarioId === selectedScenario.id);
+    if (selectedScenario && user) {
+      const saveScore = async () => {
+        try {
+          const userScoresRef = doc(db, 'users', user.id, 'scenarioScores', selectedScenario.id);
+          const existingDoc = await getDoc(userScoresRef);
+          const existingScore = existingDoc.exists() ? existingDoc.data() : null;
 
-      const newScore: ScenarioScore = {
-        scenarioId: selectedScenario.id,
-        scenarioName: selectedScenario.name,
-        highestScore: Math.max(stats.score, existingIndex >= 0 ? scores[existingIndex].highestScore : 0),
-        completedAt: new Date(),
-        success: stats.success,
+          const newScore: ScenarioScore = {
+            scenarioId: selectedScenario.id,
+            scenarioName: selectedScenario.name,
+            highestScore: Math.max(stats.score, existingScore?.highestScore || 0),
+            completedAt: new Date(),
+            success: stats.success,
+          };
+
+          await setDoc(userScoresRef, {
+            ...newScore,
+            completedAt: newScore.completedAt.toISOString(),
+          });
+        } catch (error) {
+          console.error('Failed to save score:', error);
+        }
       };
 
-      if (existingIndex >= 0) {
-        scores[existingIndex] = newScore;
-      } else {
-        scores.push(newScore);
-      }
-
-      localStorage.setItem('scenarioScores', JSON.stringify(scores));
+      saveScore();
     }
-  }, [selectedScenario, stats.score, stats.success]);
+  }, [selectedScenario, user, stats.score, stats.success]);
 
   function calculateStats(): CompletionStats {
     const timeMinutes = Math.round(elapsedSeconds / 60);
