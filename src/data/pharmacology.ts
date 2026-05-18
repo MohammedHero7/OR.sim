@@ -8,50 +8,28 @@ export const MEDICATIONS: Medication[] = [
     id: 'propofol',
     name: 'Propofol',
     category: 'induction',
-    classLabel: 'GABA-A potentiator (hypnotic)',
     doseLabel: '1.5–2.5 mg/kg',
     onset: 35,
     duration: 480,
     color: '#FFFFFF',
     description: '200 mg / 20 mL (10 mg/mL)',
-    details:
-      'Lipid-emulsion intravenous hypnotic. Rapid onset (~30 s) and short duration ' +
-      '(~5–10 min after a single bolus) due to redistribution. Causes dose-dependent ' +
-      'cardiovascular depression — vasodilation + myocardial depression — most pronounced ' +
-      'with rapid bolus (RSI), elderly, hypovolaemic patients. Apnea is common with ' +
-      'induction doses. Hypertriglyceridaemia and PRIS with prolonged high-dose infusions.',
     effects: (state, speed) => {
       const base: Partial<PatientState> = {
         bis: clamp(state.bis - 55, 35, 100),
         isApneic: true,
-        svr: clamp(state.svr - 150, 400, 3000),
-        sv: clamp(state.sv - 5, 20, 150),
       };
       if (speed === 'fast') {
-        // Sustained part of the induction: a moderate, longer-lasting BP drop.
         return {
           ...base,
-          bpSys: clamp(state.bpSys - 18, 50, 220),
-          bpDia: clamp(state.bpDia - 10, 25, 140),
-          hr: clamp(state.hr - 4, 35, 180),
+          bpSys: clamp(state.bpSys - 45, 50, 220),
+          bpDia: clamp(state.bpDia - 25, 25, 140),
+          hr: clamp(state.hr - 8, 35, 180),
         };
       }
       return {
         ...base,
-        bpSys: clamp(state.bpSys - 12, 70, 220),
-        bpDia: clamp(state.bpDia - 6, 40, 140),
-      };
-    },
-    // Rapid-bolus induction → transient deep hypotension that washes out in ~60 s.
-    transientEffects: (state, speed) => {
-      if (speed !== 'fast') return null;
-      return {
-        state: {
-          bpSys: clamp(state.bpSys - 35, 45, 220),
-          bpDia: clamp(state.bpDia - 20, 25, 140),
-        },
-        duration: 70,
-        onset: 12,
+        bpSys: clamp(state.bpSys - 18, 70, 220),
+        bpDia: clamp(state.bpDia - 10, 40, 140),
       };
     },
   },
@@ -67,8 +45,6 @@ export const MEDICATIONS: Medication[] = [
     effects: (state) => ({
       bis: clamp(state.bis - 40, 40, 100),
       hr: clamp(state.hr + 25, 40, 180),
-      svr: clamp(state.svr + 200, 400, 3000),
-      sv: clamp(state.sv + 5, 20, 150),
       bpSys: clamp(state.bpSys + 25, 60, 220),
       bpDia: clamp(state.bpDia + 15, 40, 140),
     }),
@@ -120,95 +96,35 @@ export const MEDICATIONS: Medication[] = [
   },
 
   // ─────────────── VOLATILE AGENTS ───────────────
-  // NOTE: For real-time titration, use the Inhalation Agent vaporizer
-  // controls in the ventilation panel.  The bolus-button entries below remain
-  // available so a quick "preload" effect can still be administered.
   {
     id: 'sevoflurane',
-    name: 'Sevoflurane',
+    name: 'Sevoflurane (2%)',
     category: 'volatile',
-    classLabel: 'Halogenated ether (volatile)',
-    doseLabel: '1–3% (MAC 2.0)',
+    doseLabel: '1–3% MAC',
     onset: 60,
     duration: 600,
     color: '#FFFFE0',
     description: 'Vaporizer 2% in O2',
-    details:
-      'Halogenated methyl-isopropyl ether. MAC ~2.0% in adults. Pleasant non-pungent ' +
-      'odour → drug of choice for inhalational induction in children. Causes ' +
-      'dose-dependent vasodilation (↓BP), respiratory depression and a slight ↑HR. ' +
-      'Compound A risk with low fresh-gas flows + soda lime (theoretical nephrotoxicity). ' +
-      'Trigger for malignant hyperthermia in susceptible patients.',
     effects: (state) => ({
       bis: clamp(state.bis - 35, 40, 100),
       bpSys: clamp(state.bpSys - 15, 60, 220),
       bpDia: clamp(state.bpDia - 8, 40, 140),
       rr: clamp(state.rr - 3, 4, 40),
-      etSevoflurane: 2.0,
     }),
   },
   {
     id: 'isoflurane',
-    name: 'Isoflurane',
+    name: 'Isoflurane (1.2%)',
     category: 'volatile',
-    classLabel: 'Halogenated ether (volatile)',
-    doseLabel: '0.5–2% (MAC 1.2)',
+    doseLabel: '0.5–2% MAC',
     onset: 90,
     duration: 600,
     color: '#F5F5DC',
     description: 'Vaporizer 1.2% in O2',
-    details:
-      'Halogenated ether, MAC 1.15%. Cheap, stable, and the longest-running modern ' +
-      'volatile. Pungent — not used for inhalational induction. Vasodilator with ' +
-      'compensatory mild ↑HR. Coronary steal historically debated. MH trigger.',
     effects: (state) => ({
       bis: clamp(state.bis - 30, 40, 100),
       bpSys: clamp(state.bpSys - 12, 60, 220),
       hr: clamp(state.hr + 5, 40, 180),
-      etIsoflurane: 1.2,
-    }),
-  },
-  {
-    id: 'desflurane',
-    name: 'Desflurane',
-    category: 'volatile',
-    classLabel: 'Halogenated ether (volatile)',
-    doseLabel: '4–8% (MAC 6.0)',
-    onset: 45,
-    duration: 600,
-    color: '#FAFAF0',
-    description: 'Tec 6 vaporizer (heated)',
-    details:
-      'Most insoluble of the modern volatiles → fastest wash-in / wash-out, ideal for ' +
-      'long cases or obese patients. MAC ~6%. Highly pungent: NEVER use for inhalational ' +
-      'induction (causes laryngospasm, breath-holding). Sympathetic surge with rapid ' +
-      'concentration ↑ → ↑HR and ↑BP. Requires a heated vaporizer (Tec 6). MH trigger.',
-    effects: (state) => ({
-      bis: clamp(state.bis - 30, 40, 100),
-      bpSys: clamp(state.bpSys - 10, 60, 220),
-      hr: clamp(state.hr + 8, 40, 180),
-      etDesflurane: 6.0,
-    }),
-  },
-  {
-    id: 'nitrous',
-    name: 'Nitrous Oxide (N₂O)',
-    category: 'volatile',
-    classLabel: 'Inorganic gas (analgesic adjunct)',
-    doseLabel: '50–70% in O2 (MAC 104)',
-    onset: 30,
-    duration: 300,
-    color: '#E0FFFF',
-    description: 'Wall-supplied N2O blender',
-    details:
-      'Inorganic gas — MAC 104% (so cannot achieve general anaesthesia alone in normobaric ' +
-      'conditions). Used as a 50–70% adjunct to reduce volatile / opioid requirement, with ' +
-      'analgesic and second-gas-effect properties. Diffuses into closed gas spaces ' +
-      '(avoid in pneumothorax, bowel obstruction, middle-ear surgery, ophthalmic ' +
-      'gas-bubble cases). Inactivates B12 / methionine synthase with prolonged use.',
-    effects: (state) => ({
-      bis: clamp(state.bis - 10, 50, 100),
-      etN2O: 60,
     }),
   },
 
@@ -408,8 +324,6 @@ export const MEDICATIONS: Medication[] = [
     description: '50 mg / mL',
     effects: (state) => ({
       hr: clamp(state.hr + 20, 40, 180),
-      svr: clamp(state.svr + 150, 400, 3000),
-      sv: clamp(state.sv + 10, 20, 150),
       bpSys: clamp(state.bpSys + 30, 50, 220),
       bpDia: clamp(state.bpDia + 15, 30, 140),
     }),
@@ -424,7 +338,6 @@ export const MEDICATIONS: Medication[] = [
     color: '#DC143C',
     description: '100 mcg / mL',
     effects: (state) => ({
-      svr: clamp(state.svr + 400, 400, 3500),
       bpSys: clamp(state.bpSys + 35, 50, 220),
       bpDia: clamp(state.bpDia + 20, 30, 140),
       hr: clamp(state.hr - 12, 40, 180),
@@ -441,8 +354,6 @@ export const MEDICATIONS: Medication[] = [
     description: '1 mg / 10 mL (1:10 000)',
     effects: (state) => ({
       hr: clamp(state.hr + 45, 40, 200),
-      svr: clamp(state.svr + 300, 400, 3500),
-      sv: clamp(state.sv + 20, 20, 150),
       bpSys: clamp(state.bpSys + 70, 40, 230),
       bpDia: clamp(state.bpDia + 35, 30, 160),
       isArrested: false,
@@ -459,8 +370,6 @@ export const MEDICATIONS: Medication[] = [
     color: '#B22222',
     description: '4 mg / 250 mL',
     effects: (state) => ({
-      svr: clamp(state.svr + 350, 400, 3500),
-      sv: clamp(state.sv + 8, 20, 150),
       bpSys: clamp(state.bpSys + 40, 50, 230),
       bpDia: clamp(state.bpDia + 25, 30, 160),
       hr: clamp(state.hr + 5, 40, 180),
@@ -748,7 +657,6 @@ export const MEDICATIONS: Medication[] = [
     color: '#F08080',
     description: '50 mcg / mL',
     effects: (state) => ({
-      svr: clamp(state.svr - 300, 400, 3000),
       bpSys: clamp(state.bpSys - 25, 50, 220),
       bpDia: clamp(state.bpDia - 15, 30, 140),
       stSegment: clamp(state.stSegment - 2, 0, 20),

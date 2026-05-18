@@ -1,5 +1,5 @@
-import { useRef, useEffect } from 'react';
-import { Pause, RotateCcw, Clock, Pill, Wind, Activity, Monitor, Zap } from 'lucide-react';
+import React, { useRef, useEffect } from 'react';
+import { Play, Pause, RotateCcw, Clock, Pill, Wind, Activity, Monitor, Zap } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 import { ActionLog } from '../../types';
 
@@ -32,7 +32,7 @@ function typeColor(type: ActionLog['actionType']): string {
 }
 
 export default function ActionTimeline() {
-  const { actionLogs, isRunning, elapsedSeconds, stopSimulation, resetSimulation, selectedScenario } = useSim();
+  const { actionLogs, isRunning, elapsedSeconds, startSimulation: _s, stopSimulation, resetSimulation, selectedScenario } = useSim();
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

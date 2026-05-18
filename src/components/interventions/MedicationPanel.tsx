@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { Pill, ChevronDown, ChevronRight } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 import { MEDICATIONS } from '../../data/pharmacology';
@@ -10,11 +10,7 @@ const CATEGORY_LABELS: Record<MedCategory, string> = {
   paralytic: 'Muscle Relaxants',
   reversal: 'Reversals',
   vasopressor: 'Vasopressors / Inotropes',
-  antiarrhythmic: 'Antiarrhythmics',
-  volatile: 'Volatile Agents',
-  bronchodilator: 'Bronchodilators',
   emergency: 'Emergency Drugs',
-  fluid: 'Fluids',
   other: 'Adjuncts',
 };
 
@@ -24,11 +20,7 @@ const CATEGORY_COLORS: Record<MedCategory, string> = {
   paralytic: 'bg-blue-100 border-blue-300 text-blue-800',
   reversal: 'bg-green-100 border-green-300 text-green-800',
   vasopressor: 'bg-red-100 border-red-300 text-red-800',
-  antiarrhythmic: 'bg-cyan-100 border-cyan-300 text-cyan-800',
-  volatile: 'bg-yellow-50 border-yellow-300 text-yellow-800',
-  bronchodilator: 'bg-sky-100 border-sky-300 text-sky-800',
   emergency: 'bg-rose-200 border-rose-400 text-rose-900',
-  fluid: 'bg-slate-100 border-slate-300 text-slate-700',
   other: 'bg-gray-100 border-gray-300 text-gray-700',
 };
 
@@ -116,19 +108,7 @@ function SyringeButton({ medId, medName, doseLabel, category, onAdminister }: Sy
   );
 }
 
-const CATEGORY_ORDER: MedCategory[] = [
-  'induction',
-  'opioid',
-  'paralytic',
-  'reversal',
-  'vasopressor',
-  'antiarrhythmic',
-  'bronchodilator',
-  'emergency',
-  'other',
-];
-// Volatile agents are excluded — they're titrated via the ventilator vaporizer
-// controls rather than by syringe push.  'fluid' is given via the fluid panel.
+const CATEGORY_ORDER: MedCategory[] = ['induction', 'opioid', 'paralytic', 'reversal', 'vasopressor', 'emergency', 'other'];
 
 export default function MedicationPanel() {
   const { administerMedication } = useSim();
@@ -139,11 +119,7 @@ export default function MedicationPanel() {
   const toggle = (cat: MedCategory) => {
     setOpenCategories((prev) => {
       const next = new Set(prev);
-      if (next.has(cat)) {
-        next.delete(cat);
-      } else {
-        next.add(cat);
-      }
+      next.has(cat) ? next.delete(cat) : next.add(cat);
       return next;
     });
   };

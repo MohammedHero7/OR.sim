@@ -41,27 +41,6 @@ function pruneEffects(state: PatientState, elapsedSeconds: number): PatientState
   return updated;
 }
 
-// Apply a partial target state with linear progress.
-// Numeric fields ramp from base toward target; non-numeric fields snap as soon as progress > 0.
-function applyTargetState(
-  next: PatientState,
-  base: PatientState,
-  target: Record<string, unknown>,
-  progress: number
-): void {
-  const n = next as unknown as Record<string, unknown>;
-  const b = base as unknown as Record<string, unknown>;
-  for (const key of Object.keys(target)) {
-    const targetVal = target[key];
-    const baseVal = b[key];
-    if (typeof targetVal === 'number' && typeof baseVal === 'number') {
-      n[key] = baseVal + (targetVal - baseVal) * progress;
-    } else if (progress > 0) {
-      n[key] = targetVal;
-    }
-  }
-}
-
 function rhythmHRTarget(rhythm: RhythmType, currentHR: number): number {
   switch (rhythm) {
     case 'svt': return 185;
@@ -87,8 +66,22 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
     const elapsed = elapsedSeconds - effect.startTime;
     if (elapsed < 0) continue;
 
-    const progress = Math.min(1, elapsed / Math.max(1, effect.onset));
-    applyTargetState(next, state, effect.targetState as Record<string, unknown>, progress);
+    const progress = Math.min(1, elapsed / effect.onset);
+    const target = effect.targetState;
+
+    for (const key of Object.keys(target) as Array<keyof PatientState>) {
+      const currentVal = next[key];
+      const targetVal = target[key];
+
+      if (typeof currentVal === 'number' && typeof targetVal === 'number') {
+        const change = (targetVal - state[key]) * progress;
+        next[key] = (state[key] as number + change) as any;
+      } else if (typeof targetVal === 'boolean') {
+        if (progress > 0) {
+          next[key] = targetVal;
+        }
+      }
+    }
   }
 
   // Apply gradual airway intervention effects
@@ -96,19 +89,28 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
     const elapsed = elapsedSeconds - intervention.startTime;
     if (elapsed < 0) continue;
 
-    const progress = Math.min(1, elapsed / Math.max(1, intervention.onset));
-    applyTargetState(next, state, intervention.targetState as Record<string, unknown>, progress);
+    const progress = Math.min(1, elapsed / intervention.onset);
+    const target = intervention.targetState;
+
+    for (const key of Object.keys(target) as Array<keyof PatientState>) {
+      const currentVal = next[key];
+      const targetVal = target[key];
+
+      if (typeof currentVal === 'number' && typeof targetVal === 'number') {
+        const change = (targetVal - state[key]) * progress;
+        next[key] = (state[key] as number + change) as any;
+      } else if (typeof targetVal === 'boolean') {
+        if (progress > 0) {
+          next[key] = targetVal;
+        }
+      }
+    }
   }
 
   // --- Oxygenation / SpO2 dynamics ------------------------------------------
   // FRC/pre-oxygenation buys time; FiO2 helps too.
   const fio2 = clamp(next.fio2, 0.21, 1.0);
-  if (next.isLaryngospasm) {
-    // Glottic closure: no gas exchange even if mask/BVM is held — desat fast.
-    const base = next.preoxygenated ? 0.6 : 1.5;
-    next.spo2 = Math.max(0, next.spo2 - base);
-    next.peakPressure = clamp(next.peakPressure + 3, 10, 70);
-  } else if (next.isApneic && !next.isIntubated && !next.isMasked) {
+  if (next.isApneic && !next.isIntubated && !next.isMasked) {
     // Apneic, no support → desaturation.
     const base = next.preoxygenated ? 0.35 : 1.1;
     // Lower obese/low-FRC patients drop faster (approximated via pallor flag skipped).
@@ -170,22 +172,10 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
   // --- EtCO2 dynamics -------------------------------------------------------
   if (next.isArrested) {
     next.etco2 = Math.max(0, next.etco2 - 1);
-  } else if (next.isLaryngospasm) {
-    // No gas movement → no exhaled CO2 reaching the sampler
-    next.etco2 = Math.max(0, next.etco2 - 3);
   } else if (next.isApneic && !next.isIntubated && !next.isVentilating) {
     next.etco2 = Math.max(0, next.etco2 - 2);
-  } else if (next.isVentilating && next.isIntubated) {
-    // ETCO2 driven by minute ventilation: MV = RR × TV (ml). Higher MV → lower ETCO2.
-    // Use ventilator's own RR/TV when ventilating.
-    const mv = next.ventRR * (next.ventMode === 'VC' ? next.ventTV : Math.max(250, next.ventPinsp * 30));
-    // Target: 40 mmHg @ MV ~ 5000 (RR12 × TV ~420). Drift inverse to MV.
-    const baseTarget = clamp(40 + (5000 - mv) / 120, 18, 75);
-    const target = next.isBronchospasm ? Math.max(baseTarget, 50) : baseTarget;
-    next.etco2 = clamp(next.etco2 + (target - next.etco2) * 0.18, 0, 120);
-    // Sync displayed RR with vent setting
-    next.rr = next.ventRR;
-  } else if (next.isIntubated) {
+  } else if (next.isIntubated || next.isVentilating) {
+    // Target depends on RR and bronchospasm
     const target = next.isBronchospasm ? 52 : clamp(40 + (14 - next.rr) * 1.4, 25, 65);
     next.etco2 = clamp(next.etco2 + (target - next.etco2) * 0.12, 0, 120);
   } else {
@@ -251,109 +241,28 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
     }
   }
 
-  // --- Inhalation agent uptake / wash-out ---------------------------------
-  // MAC values used: sevo 2.0%, iso 1.2%, des 6.0%, N2O 104% (so we use a
-  // fractional contribution).  Each volatile contributes additively in MAC
-  // units to the depth-of-anaesthesia effect.
-  const macSum =
-    next.etSevoflurane / 2.0 +
-    next.etIsoflurane / 1.2 +
-    next.etDesflurane / 6.0 +
-    next.etN2O / 104;
-
-  if (macSum > 0.05) {
-    // Push BIS toward an awake-vs-deep target driven by total MAC
-    const bisTarget = clamp(95 - macSum * 55, 25, 98);
-    next.bis = clamp(next.bis + (bisTarget - next.bis) * 0.06, 0, 98);
-    // CV depression scales with halogenated load (N2O excluded — minimal CV effect)
-    const halogenatedMac =
-      next.etSevoflurane / 2.0 + next.etIsoflurane / 1.2 + next.etDesflurane / 6.0;
-    if (halogenatedMac > 0.2) {
-      next.bpSys = clamp(next.bpSys - halogenatedMac * 0.6, 50, 240);
-      next.bpDia = clamp(next.bpDia - halogenatedMac * 0.4, 25, 140);
-    }
-    // Desflurane ↑HR specifically
-    if (next.etDesflurane > 5) next.hr = clamp(next.hr + 0.4, 35, 180);
-  }
-
   // --- BIS drift back toward wake ------------------------------------------
   const hasHypnotic = next.activeEffects.some((e) =>
-    ['propofol', 'etomidate', 'midazolam', 'dexmedetomidine'].includes(e.drug.toLowerCase())
-  ) || macSum > 0.05;
+    ['propofol', 'ketamine', 'etomidate', 'midazolam', 'sevoflurane', 'isoflurane', 'dexmedetomidine'].includes(e.drug.toLowerCase())
+  );
   if (!hasHypnotic && next.bis > 0 && next.bis < 96) {
     next.bis = clamp(next.bis + 0.4, 0, 98);
   }
 
-  // --- Neuromuscular block dynamics ---------------------------------------
-  // Depolarizing (succinylcholine) block: classic pattern is fasciculations →
-  // sustained block with NO fade (T4/T1 ratio stays ~1.0 — all four twitches
-  // diminish together rather than fading sequentially) → quick spontaneous
-  // recovery.  Non-depolarizing (roc/vec/cis) block: fade IS present
-  // (T4/T1 < 1.0) and recovery is slower / pharmacologically-reversed.
-  const succEffect = next.activeEffects.find((e) => e.drug.toLowerCase() === 'succinylcholine');
-  const nondepolEffect = next.activeEffects.find((e) =>
-    ['rocuronium', 'vecuronium', 'cisatracurium'].includes(e.drug.toLowerCase())
+  // --- TOF recovery from nondepolarizing paralytic -------------------------
+  const hasParalytic = next.activeEffects.some((e) =>
+    ['rocuronium', 'vecuronium', 'cisatracurium', 'succinylcholine'].includes(e.drug.toLowerCase())
   );
-
-  if (succEffect) {
-    next.nmbType = 'depolarizing';
-    const t = elapsedSeconds - succEffect.startTime;
-    // Phase: fasciculations 0–25 s, dense block 25 s – ~5 min, recovery thereafter
-    if (t < 25) {
-      next.tof = 4;          // twitches still present during fasciculations
-      next.tofRatio = 1;     // no fade
-      next.isParalyzed = false;
-    } else if (t < 300) {
-      next.tof = 0;
-      next.tofRatio = 1;     // KEY: depol block has no fade — ratio stays 1.0
-      next.isParalyzed = true;
-      next.isApneic = true;
-    }
-  } else if (nondepolEffect) {
-    next.nmbType = 'nondepolarizing';
-    next.isParalyzed = true;
-    next.isApneic = true;
-    // Nondepolarizing: tof + tofRatio drop together; ratio shows fade.
-    const t = elapsedSeconds - nondepolEffect.startTime;
-    if (t < nondepolEffect.onset) {
-      // Onset: ratio drops faster than count
-      next.tofRatio = clamp(1 - t / nondepolEffect.onset, 0, 1);
-    } else {
-      next.tofRatio = 0;
-    }
-  } else {
-    // No active paralytic — recover gradually
-    if (next.tof < 4 && elapsedSeconds % 4 === 0) {
-      next.tof = clamp(next.tof + 1, 0, 4);
-    }
-    if (next.tofRatio < 1) {
-      next.tofRatio = clamp(next.tofRatio + 0.04, 0, 1);
-    }
-    if (next.tof >= 3 && next.tofRatio > 0.7) {
-      next.isParalyzed = false;
-    }
-    if (next.tof >= 4 && next.tofRatio >= 0.95) {
-      next.nmbType = null;
-    }
+  if (!hasParalytic && next.tof < 4 && elapsedSeconds % 4 === 0) {
+    next.tof = clamp(next.tof + 1, 0, 4);
+    if (next.tof >= 3) next.isParalyzed = false;
   }
 
-  // --- Fasciculations clear after ~30 s -----------------------------------
+  // --- Fasciculations clear after ~40s -------------------------------------
   if (next.fasciculations) {
-    if (!succEffect || elapsedSeconds - succEffect.startTime > 30) {
+    const succEffect = next.activeEffects.find((e) => e.drug.toLowerCase() === 'succinylcholine');
+    if (!succEffect || elapsedSeconds - succEffect.startTime > 40) {
       next.fasciculations = false;
-    }
-  }
-
-  // --- Laryngospasm dynamics ----------------------------------------------
-  // Resolves spontaneously with deepening anesthesia, paralytic, or after a
-  // jaw-thrust / positive-pressure manoeuvre is applied (those are airway
-  // interventions that flip the flag off).  Otherwise it persists with desat.
-  if (next.isLaryngospasm) {
-    if (next.isParalyzed) {
-      next.isLaryngospasm = false; // succ relaxes the cords
-    } else if (next.bis < 50) {
-      // Deep enough anesthesia → cords relax over ~20 s
-      if (elapsedSeconds % 5 === 0) next.isLaryngospasm = false;
     }
   }
 
@@ -377,56 +286,9 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
   next.spo2 = Math.round(next.spo2);
   next.rr = Math.round(next.rr);
   next.bis = Math.round(next.bis);
-  next.tof = Math.round(next.tof);
-  next.peakPressure = Math.round(next.peakPressure);
-  next.glucose = Math.round(next.glucose);
-  next.tofRatio = Math.round(next.tofRatio * 100) / 100; // 2 decimals — clinical
-  // Inhalation agents: 1 decimal place (e.g. 1.8% sevo)
-  next.etSevoflurane = Math.round(next.etSevoflurane * 10) / 10;
-  next.etIsoflurane = Math.round(next.etIsoflurane * 10) / 10;
-  next.etDesflurane = Math.round(next.etDesflurane * 10) / 10;
-  next.etN2O = Math.round(next.etN2O);
-  // --- Advanced Hemodynamics (MAP from CO & SVR) ---------------------------
-  // Rule of thumb: MAP ≈ (CO * SVR / 80) + CVP
-  // We'll let HR drive CO, and medications drive SVR/SV.
-  next.co = (next.hr * next.sv) / 1000;
-  const targetMap = (next.co * next.svr) / 80 + next.cvp;
-  
-  if (next.status === 'alive' && !next.isArrested && next.hr > 0) {
-    // Gradually drift BP towards the value dictated by hemodynamics
-    const driftSpeed = 0.05;
-    const currentMap = next.map;
-    const mapDiff = targetMap - currentMap;
-    
-    // Adjust sys/dia based on MAP change to maintain pulse pressure
-    const pp = next.bpSys - next.bpDia;
-    next.bpSys = clamp(next.bpSys + mapDiff * driftSpeed, 0, 260);
-    next.bpDia = clamp(next.bpSys - pp, 0, 160);
-  }
-
-  // --- Advanced Neurology (CPP & Autoregulation) ---------------------------
-  next.cpp = next.map - next.icp;
-  
-  // Cushing's Triad logic: Rising ICP → sympathetic surge (↑BP), followed by reflex bradycardia
-  if (next.icp > 25 && next.status === 'alive') {
-    // Hypertension surge
-    next.svr = clamp(next.svr + 10, 800, 3000);
-    if (next.map > 120) {
-      // Reflex bradycardia
-      next.hr = clamp(next.hr - 1, 30, 200);
-    }
-  }
 
   // --- MAP recalculation ----------------------------------------------------
   next.map = computeMAP(next.bpSys, next.bpDia);
-
-  // Final rounding
-  next.svr = Math.round(next.svr);
-  next.co = Math.round(next.co * 10) / 10;
-  next.cvp = Math.round(next.cvp);
-  next.sv = Math.round(next.sv);
-  next.icp = Math.round(next.icp);
-  next.cpp = Math.round(next.cpp);
 
   return next;
 }

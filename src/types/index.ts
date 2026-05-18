@@ -7,9 +7,7 @@ export interface PatientState {
   etco2: number;
   rr: number;
   bis: number;
-  tof: number; // 0-4 number of present twitches
-  tofRatio: number; // 0-1 train-of-four ratio (T4/T1) — only meaningful for nondepolarizing block
-  nmbType: 'depolarizing' | 'nondepolarizing' | null; // type of neuromuscular block (depol = succ; no fade)
+  tof: number; // 0-4
   temp: number; // Celsius
   glucose: number; // mg/dL
   peakPressure: number; // cm H2O (ventilator peak inspiratory pressure)
@@ -19,7 +17,6 @@ export interface PatientState {
   isMasked: boolean;
   isArrested: boolean;
   isBronchospasm: boolean;
-  isLaryngospasm: boolean; // glottic closure — usually triggered by intubation w/o paralytic, light anesthesia
   isVentilating: boolean; // mechanical ventilator active
   rhythm: RhythmType;
   stSegment: number; // deviation in mm
@@ -35,30 +32,7 @@ export interface PatientState {
   airwayInterventions: AirwayIntervention[];
   preoxygenated: boolean;
   fio2: number; // 0.21 - 1.0
-  // --- Mechanical ventilator settings (only meaningful when isVentilating=true) ---
-  ventMode: VentMode;
-  ventRR: number; // breaths per minute (set rate)
-  ventTV: number; // tidal volume mL (VC mode)
-  ventPinsp: number; // inspiratory pressure cm H2O (PC / PSV)
-  ventPEEP: number; // cm H2O
-  ventIE: number; // I:E ratio expressed as 1:x (so 2 means 1:2)
-  // --- Inhalation agent end-tidal % ---
-  etSevoflurane: number; // expired %, e.g. 1.8
-  etIsoflurane: number;
-  etDesflurane: number;
-  etN2O: number; // %
-  // --- Advanced Hemodynamics ---
-  svr: number; // dyne·s/cm⁵ (Normal 800 - 1200)
-  co: number; // L/min (Normal 4 - 8)
-  cvp: number; // mmHg (Normal 2 - 6)
-  sv: number; // mL (Stroke volume)
-  // --- Advanced Neurology ---
-  icp: number; // mmHg (Normal < 15)
-  cpp: number; // mmHg (MAP - ICP)
-  isAutoregulationBroken: boolean; // if true, CPP directly follows MAP
 }
-
-export type VentMode = 'VC' | 'PC' | 'PSV' | 'SIMV';
 
 export type RhythmType =
   | 'nsr'
@@ -104,30 +78,6 @@ export interface Medication {
   description: string;
   effects: (state: PatientState, speed: 'fast' | 'slow', dose: number) => Partial<PatientState>;
   sideEffects?: (state: PatientState, speed: 'fast' | 'slow') => Partial<PatientState>;
-  // Optional transient burst that decays much faster than the sustained effect (e.g. RSI hypotension).
-  transientEffects?: (state: PatientState, speed: 'fast' | 'slow', dose: number) => TransientEffect | null;
-  // Optional informational fields used by the Library.
-  classLabel?: string; // e.g. "GABA-A potentiator", "μ-opioid agonist"
-  imageUrl?: string;
-  details?: string; // long form library blurb
-}
-
-export interface DrugDetail {
-  mechanism: string;
-  pharmacokinetics: string;
-  indications: string[];
-  contraindications: string[];
-  sideEffects: string[];
-  complications: string[];
-  monitoring?: string[];
-  pearls?: string[];
-  references?: string[];
-}
-
-export interface TransientEffect {
-  state: Partial<PatientState>;
-  duration: number; // seconds
-  onset?: number; // seconds (default 5)
 }
 
 export type MedCategory =
@@ -199,15 +149,3 @@ export interface MonitorModule {
   enabled: boolean;
   essential: boolean;
 }
-
-export interface AlarmLimits {
-  hrLow: number;
-  hrHigh: number;
-  bpSysLow: number;
-  bpSysHigh: number;
-  spo2Low: number;
-  etco2Low: number;
-  etco2High: number;
-}
-
-export type AlarmPriority = 'none' | 'low' | 'medium' | 'high';

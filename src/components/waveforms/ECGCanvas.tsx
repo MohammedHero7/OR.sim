@@ -1,132 +1,181 @@
 import { useEffect, useRef } from 'react';
 import { RhythmType } from '../../types';
 
-/* =====================================================================
- *  ECGCanvas — clinically-accurate ECG synthesis & monitor rendering
- *
- *  Synthesis: sum-of-Gaussians on angular phase θ — the analytic
- *             integrated form of the McSharry ECGSYN ODE:
- *                z(θ) = Σᵢ aᵢ · exp( −(θ−θᵢ)² / (2·bᵢ²) )
- *    Reference: McSharry, Clifford, Tarassenko & Smith,
- *               "A Dynamical Model for Generating Synthetic ECG Signals",
- *               IEEE TBME 50(3):289-294, 2003.  (ECGSYN, PhysioNet)
- *               https://doi.org/10.1109/TBME.2003.808805
- *    RR variability: respiratory sinus arrhythmia (RSA) band
- *               centered ≈0.25 Hz at RR ≈15 bpm, Bernardi et al.
- *               Circulation 95(7):1813, 1997.
- *    Pathology extension: Sayadi & Shamsollahi Gaussian state-space
- *               ECG (PMC3148951).
- *
- *  Rendering: sweep-cursor pattern (US Pat. 5,953,018, Philips/HP)
- *             with ≈3 mm erase-bar.
- *  Standards: IEC 60601-2-27 GAIN 10 mm/mV, sweep speed 25 mm/s;
- *             IEC 60601-1-8 color: green for ECG.
- * ===================================================================== */
-
 interface ECGCanvasProps {
   hr: number;
   rhythm: RhythmType;
-  stSegment: number;            // mm of ST elevation (+) / depression (−)
-  rr?: number;                  // respiratory rate (for RSA), default 14
+  stSegment: number;
   width?: number;
   height?: number;
 }
 
-const ECG_COLOR  = '#00FF41';
-const GRID_MINOR = 'rgba(0,255,65,0.07)';
-const GRID_MAJOR = 'rgba(0,255,65,0.18)';
+const ECG_COLOR = '#00FF41';
+const GRID_COLOR = 'rgba(0,255,65,0.07)';
+const GRID_MAJOR = 'rgba(0,255,65,0.15)';
 
-// IEC 60601-2-27 calibration
-const PX_PER_MM    = 4;
-const MM_PER_MV    = 10;
-const SWEEP_MM_S   = 25;
-const PX_PER_SEC   = SWEEP_MM_S * PX_PER_MM;   // 100 px/s
-const ERASE_BAR_MM = 3;
-const ERASE_BAR_PX = ERASE_BAR_MM * PX_PER_MM; // 12 px
-
-/** A single Gaussian kernel: amplitude in mV, centre in rad, width in rad. */
-interface GaussWave { theta: number; a: number; b: number; }
-
-/** Adult Lead-II PQRST defaults, integrated form (peak amplitudes in mV). */
-const PQRST_NORMAL: GaussWave[] = [
-  { theta: -1.20, a:  0.12, b: 0.15 }, // P
-  { theta: -0.26, a: -0.10, b: 0.05 }, // Q
-  { theta:  0.00, a:  1.20, b: 0.06 }, // R
-  { theta:  0.26, a: -0.20, b: 0.05 }, // S
-  { theta:  1.45, a:  0.30, b: 0.20 }, // T
-];
-
-function wrapPi(d: number): number {
-  d = ((d + Math.PI) % (2 * Math.PI)) - Math.PI;
-  if (d < -Math.PI) d += 2 * Math.PI;
-  return d;
-}
-
-/** Sum-of-Gaussians ECG amplitude (mV) at angular phase θ. */
-function ecgFromKernels(
-  theta: number, kernels: GaussWave[], stShift: number,
-): number {
-  let mv = 0;
-  for (const g of kernels) {
-    const d = wrapPi(theta - g.theta);
-    mv += g.a * Math.exp(-(d * d) / (2 * g.b * g.b));
-  }
-  // ST shift = J-point displacement spanning S → T
-  if (stShift !== 0) {
-    const d = wrapPi(theta - 0.60);
-    mv += stShift * Math.exp(-(d * d) / (2 * 0.30 * 0.30));
-  }
-  return mv;
-}
-
-function kernelsFor(rhythm: RhythmType): GaussWave[] {
-  switch (rhythm) {
-    case 'peaked_t': {
-      const k = PQRST_NORMAL.map(g => ({ ...g }));
-      k[4] = { theta: 1.20, a: 1.10, b: 0.13 };
-      return k;
-    }
-    case 'st_elevation': {
-      const k = PQRST_NORMAL.map(g => ({ ...g }));
-      k[4] = { theta: 1.40, a: 0.50, b: 0.22 };
-      return k;
-    }
-    case 'bradycardia': {
-      const k = PQRST_NORMAL.map(g => ({ ...g }));
-      k[4] = { theta: 1.70, a: 0.35, b: 0.24 };
-      return k;
-    }
-    case 'tachycardia': {
-      const k = PQRST_NORMAL.map(g => ({ ...g }));
-      k[4] = { theta: 1.20, a: 0.30, b: 0.16 };
-      return k;
-    }
-    default:
-      return PQRST_NORMAL;
-  }
-}
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                           */
+/* ------------------------------------------------------------------ */
 
 function noise(t: number, amp: number): number {
+  // Pseudo-random hash for deterministic noise
   const h = Math.sin(t * 127.1 + 311.7) * 43758.5453;
   return (h - Math.floor(h) - 0.5) * 2 * amp;
 }
 
-/* ===================================================================== */
+function baselineWander(t: number): number {
+  return Math.sin(t * 0.35) * 1.2 + Math.sin(t * 0.17 + 1) * 0.7;
+}
 
-export default function ECGCanvas({
-  hr, rhythm, stSegment, rr = 14, width = 600, height = 80,
-}: ECGCanvasProps) {
-  const canvasRef     = useRef<HTMLCanvasElement>(null);
-  const samplesRef    = useRef<Array<number | null>>([]);
-  const cursorRef     = useRef(0);
-  const thetaRef      = useRef(-Math.PI);
-  const tSimRef       = useRef(0);
-  const beatCountRef  = useRef(0);
-  const animRef       = useRef(0);
-  const lastFrameRef  = useRef(0);
+function muscleNoise(t: number): number {
+  return noise(t, 0.6) + noise(t * 2.7, 0.3);
+}
 
-  const propsRef = useRef({ hr, rhythm, stSegment, rr });
-  propsRef.current = { hr, rhythm, stSegment, rr };
+/** Realistic PQRST for normal sinus-like beats.
+ *  Returns amplitude in pixels relative to baseline.
+ *  Phase ∈ [0,1] across one cardiac cycle.
+ */
+function pqrstNormal(phase: number, rAmp: number, tAmp: number, stShift: number): number {
+  // P wave: small, rounded, ~0.09s → phase ~0.12
+  if (phase < 0.12) {
+    const t = phase / 0.12;
+    // Gaussian-ish smooth bump
+    return -Math.exp(-Math.pow((t - 0.5) / 0.35, 2)) * 4.5;
+  }
+  // PR segment: flat baseline
+  if (phase < 0.17) return 0;
+  // Q: tiny downward notch before R
+  if (phase < 0.185) {
+    const t = (phase - 0.17) / 0.015;
+    return t * 5; // small downward Q
+  }
+  // R: sharp upstroke to tall peak
+  if (phase < 0.22) {
+    const t = (phase - 0.185) / 0.035;
+    return 5 - Math.sin(t * Math.PI * 0.5) * rAmp;
+  }
+  // R→S transition: steep fall through baseline
+  if (phase < 0.27) {
+    const t = (phase - 0.22) / 0.05;
+    // Overshoot below baseline then recover toward S
+    return 5 - rAmp + t * (rAmp + 10);
+  }
+  // S: deep but narrow
+  if (phase < 0.32) {
+    const t = (phase - 0.27) / 0.05;
+    return 10 - Math.sin(t * Math.PI) * 12; // S wave ~12 px deep
+  }
+  // J-point / ST segment: flat, shifted by stShift
+  if (phase < 0.48) return -stShift;
+  // T wave: asymmetric — slow rising limb, faster falling limb
+  if (phase < 0.68) {
+    const t = (phase - 0.48) / 0.20; // normalize to [0,1]
+    // Asymmetric sine: power < 1 stretches first half
+    const asym = Math.pow(Math.sin(t * Math.PI), 0.75);
+    return -stShift - asym * tAmp;
+  }
+  // Isoelectric tail
+  return 0;
+}
+
+/** PQRST with prominent Q and absent R (deep S dominant) */
+function pqrstBradycardia(phase: number, rAmp: number, tAmp: number, stShift: number): number {
+  if (phase < 0.12) {
+    const t = phase / 0.12;
+    return -Math.exp(-Math.pow((t - 0.5) / 0.35, 2)) * 5;
+  }
+  if (phase < 0.17) return 0;
+  if (phase < 0.19) {
+    const t = (phase - 0.17) / 0.02;
+    return t * 6;
+  }
+  if (phase < 0.24) {
+    const t = (phase - 0.19) / 0.05;
+    return 6 - Math.sin(t * Math.PI * 0.5) * rAmp * 0.9;
+  }
+  if (phase < 0.32) {
+    const t = (phase - 0.24) / 0.08;
+    // Deeper, broader S
+    return 6 - rAmp * 0.9 + Math.sin(t * Math.PI) * 16;
+  }
+  if (phase < 0.50) return -stShift;
+  if (phase < 0.72) {
+    const t = (phase - 0.50) / 0.22;
+    const asym = Math.pow(Math.sin(t * Math.PI), 0.75);
+    return -stShift - asym * tAmp * 1.3;
+  }
+  return 0;
+}
+
+/** Wide bizarre QRS for VT / PEA */
+function pqrstWide(phase: number, amp: number): number {
+  if (phase < 0.03) return 0;
+  if (phase < 0.18) {
+    const t = (phase - 0.03) / 0.15;
+    // Monophasic R or RS
+    return -Math.sin(t * Math.PI) * amp;
+  }
+  if (phase < 0.30) {
+    const t = (phase - 0.18) / 0.12;
+    return -amp * 0.3 * (1 - t);
+  }
+  return 0;
+}
+
+/** Pacer spike + wide QRS */
+function pqrstPaced(phase: number, rAmp: number, tAmp: number, stShift: number): number {
+  // Very sharp pacer spike
+  if (phase < 0.005) return -40;
+  if (phase < 0.008) return 35;
+  // Immediate wide QRS
+  if (phase < 0.04) {
+    const t = (phase - 0.008) / 0.032;
+    return 35 - Math.sin(t * Math.PI * 0.5) * (rAmp + 10);
+  }
+  if (phase < 0.10) {
+    const t = (phase - 0.04) / 0.06;
+    return 35 - rAmp - 10 + Math.sin(t * Math.PI) * 14;
+  }
+  if (phase < 0.30) return -stShift;
+  if (phase < 0.55) {
+    const t = (phase - 0.30) / 0.25;
+    const asym = Math.pow(Math.sin(t * Math.PI), 0.75);
+    return -stShift - asym * tAmp;
+  }
+  return 0;
+}
+
+function drawGrid(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.strokeStyle = GRID_COLOR;
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 10) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = 0; y < h; y += 10) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  ctx.strokeStyle = GRID_MAJOR;
+  for (let x = 0; x < w; x += 50) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = 0; y < h; y += 50) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Component                                                         */
+/* ------------------------------------------------------------------ */
+
+export default function ECGCanvas({ hr, rhythm, stSegment, width = 600, height = 80 }: ECGCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const bufferRef = useRef<number[]>([]);
+  const animRef = useRef<number>(0);
+  const lastFrameRef = useRef<number>(0);
+  const sampleTRef = useRef<number>(0);
+
+  const propsRef = useRef({ hr, rhythm, stSegment });
+  propsRef.current = { hr, rhythm, stSegment };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -134,176 +183,154 @@ export default function ECGCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    samplesRef.current = new Array<number | null>(width).fill(null);
+    const buffer = new Array<number>(width).fill(0);
+    bufferRef.current = buffer;
 
-    const computeSample = (dt: number): number => {
+    const SAMPLE_RATE = 500; // higher for sharp QRS detail
+
+    const sampleFor = (tSec: number): number => {
       const p = propsRef.current;
-      tSimRef.current += dt;
-      const t = tSimRef.current;
+      const { rhythm: r, hr: h, stSegment: st } = p;
 
-      // Non-perfusing rhythms
-      if (p.rhythm === 'asystole') {
-        const mv =
-          Math.sin(t * 0.35) * 0.02 +
-          Math.sin(t * 0.17 + 1) * 0.012 +
-          noise(t * 50, 0.012);
-        return -mv * MM_PER_MV * PX_PER_MM;
-      }
-      if (p.rhythm === 'vfib') {
-        const coarse = 0.55;
-        const mv =
-          Math.sin(t * 2 * Math.PI * 5 + Math.sin(t * 6.7) * 3) * coarse +
-          Math.sin(t * 2 * Math.PI * 11 + Math.cos(t * 9) * 2) * coarse * 0.4 +
-          noise(t * 70, coarse * 0.3);
-        return -mv * MM_PER_MV * PX_PER_MM;
+      // --- Asystole: almost flat with micro-wander ---
+      if (r === 'asystole') {
+        return baselineWander(tSec) * 0.15 + noise(tSec, 0.3);
       }
 
-      // Effective HR with RSA + AFib jitter
-      const hrSafe = Math.max(20, p.hr || 60);
-      const fResp = Math.max(p.rr || 14, 4) / 60;
-      const rsaHr = hrSafe + 4 * Math.sin(2 * Math.PI * fResp * t);
-
-      let effectiveHr = rsaHr;
-      if (p.rhythm === 'afib') {
-        const beatIdx = beatCountRef.current;
-        const h = Math.sin(beatIdx * 12.9898 + 78.233) * 43758.5453;
-        const j = h - Math.floor(h);
-        effectiveHr = rsaHr * (0.70 + j * 0.60);
-      }
-      if (p.rhythm === 'vt')    effectiveHr = Math.max(150, p.hr || 180);
-      if (p.rhythm === 'pea')   effectiveHr = Math.max(30, Math.min(p.hr || 40, 60));
-      if (p.rhythm === 'paced') effectiveHr = Math.max(40, p.hr || 70);
-
-      const omega = 2 * Math.PI * effectiveHr / 60;
-      thetaRef.current += omega * dt;
-      if (thetaRef.current > Math.PI) {
-        thetaRef.current -= 2 * Math.PI;
-        beatCountRef.current += 1;
-      }
-      const theta = thetaRef.current;
-
-      // Pathologies that replace the kernel set
-      if (p.rhythm === 'vt') {
-        const d = wrapPi(theta);
-        const mv = 1.8 * Math.exp(-(d * d) / (2 * 0.45 * 0.45));
-        return -(mv + noise(t * 40, 0.015)) * MM_PER_MV * PX_PER_MM;
-      }
-      if (p.rhythm === 'pea') {
-        const d = wrapPi(theta);
-        const mv = 0.55 * Math.exp(-(d * d) / (2 * 0.55 * 0.55));
-        return -(mv + noise(t * 40, 0.02)) * MM_PER_MV * PX_PER_MM;
-      }
-      if (p.rhythm === 'paced') {
-        const dSpike = wrapPi(theta + 0.55);
-        const spike = 1.8 * Math.exp(-(dSpike * dSpike) / (2 * 0.012 * 0.012));
-        const dq = wrapPi(theta);
-        const qrs = 1.1 * Math.exp(-(dq * dq) / (2 * 0.25 * 0.25));
-        const dt2 = wrapPi(theta - 1.5);
-        const tWave = -0.30 * Math.exp(-(dt2 * dt2) / (2 * 0.30 * 0.30));
-        const mv = qrs + tWave + spike;
-        return -(mv + noise(t * 40, 0.012)) * MM_PER_MV * PX_PER_MM;
+      // --- V-Fib: chaotic coarse/fine undulations ---
+      if (r === 'vfib') {
+        const coarse = 20 + (h < 150 ? 10 : 0); // amplitude
+        return (
+          Math.sin(tSec * 11 + Math.sin(tSec * 6.7) * 3) * coarse +
+          Math.sin(tSec * 24 + Math.cos(tSec * 9) * 2) * (coarse * 0.4) +
+          noise(tSec, coarse * 0.25)
+        );
       }
 
-      // Normal-morphology rhythms
-      const kernels = kernelsFor(p.rhythm);
-      let mv = ecgFromKernels(theta, kernels, p.stSegment * 0.10);
-
-      if (p.rhythm === 'afib') {
-        const dP = wrapPi(theta - PQRST_NORMAL[0].theta);
-        const pContrib =
-          PQRST_NORMAL[0].a *
-          Math.exp(-(dP * dP) / (2 * PQRST_NORMAL[0].b * PQRST_NORMAL[0].b));
-        mv -= pContrib;
-        mv +=
-          (Math.sin(t * 18) + Math.sin(t * 27 + 2) * 0.6 +
-           noise(t * 60, 0.4)) * 0.015;
+      // --- PEA: slow wide complexes, bizarre shape ---
+      if (r === 'pea') {
+        const rate = Math.max(h || 40, 30);
+        const period = 60 / rate;
+        const phase = (tSec % period) / period;
+        if (phase < 0.25) {
+          const t = phase / 0.25;
+          // Wide monophasic R
+          return -Math.sin(t * Math.PI) * 18 + noise(tSec, 1.5);
+        }
+        if (phase < 0.40) {
+          const t = (phase - 0.25) / 0.15;
+          return -18 * 0.2 * (1 - t) + noise(tSec, 1);
+        }
+        return noise(tSec, 0.5) + baselineWander(tSec) * 0.3;
       }
 
-      const wander =
-        Math.sin(2 * Math.PI * fResp * t) * 0.04 +
-        Math.sin(t * 0.17 + 1) * 0.018;
-      const emg = noise(t * 80, 0.012) + noise(t * 180, 0.006);
+      // --- VT: regular wide complex tachycardia ---
+      if (r === 'vt') {
+        const period = 60 / Math.max(h, 100);
+        const phase = (tSec % period) / period;
+        return pqrstWide(phase, 28) + noise(tSec, 1);
+      }
 
-      mv += wander + emg;
+      // --- Paced: sharp spike + wide QRS ---
+      if (r === 'paced') {
+        const period = 60 / Math.max(h, 50);
+        const phase = (tSec % period) / period;
+        return pqrstPaced(phase, 30, 10, st * 2) + noise(tSec, 0.5);
+      }
 
-      return -mv * MM_PER_MV * PX_PER_MM;
-    };
+      // --- NSR-like rhythms ---
+      const baseHr = Math.max(h, 1);
+      let period = 60 / baseHr;
 
-    const drawGrid = () => {
-      const small = PX_PER_MM;
-      const large = PX_PER_MM * 5;
-      ctx.strokeStyle = GRID_MINOR;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x <= width; x += small) {
-        ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height);
+      // AFib: irregularly irregular
+      let phase: number;
+      let inAfibQRS = false;
+      if (r === 'afib') {
+        // Use a beat accumulator for true irregularity
+        // We can't store state easily, so use a deterministic hash based on floor(tSec/period)
+        const beatIdx = Math.floor(tSec / period);
+        const seeded = Math.sin(beatIdx * 12.9898 + 78.233) * 43758.5453;
+        const jitterFrac = seeded - Math.floor(seeded);
+        const thisPeriod = period * (0.65 + jitterFrac * 0.55); // 65%-120% of regular
+        phase = (tSec % thisPeriod) / thisPeriod;
+        // Replace P wave window with fibrillatory baseline
+        if (phase < 0.17) {
+          // Fine chaotic oscillations instead of P
+          return (Math.sin(tSec * 18) + Math.sin(tSec * 27 + 2) * 0.6 + noise(tSec, 1.2)) * 1.8;
+        }
+        inAfibQRS = true;
+      } else {
+        phase = (tSec % period) / period;
       }
-      for (let y = 0; y <= height; y += small) {
-        ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5);
+
+      // Beat morphology params
+      let rAmp = r === 'bradycardia' ? 42 : r === 'tachycardia' ? 32 : 38;
+      let tAmp = r === 'peaked_t' ? 20 : r === 'st_elevation' ? 12 : 10;
+      const stPx = st * 2.5;
+
+      let v: number;
+      if (r === 'bradycardia') {
+        v = pqrstBradycardia(phase, rAmp, tAmp, stPx);
+      } else {
+        v = pqrstNormal(phase, rAmp, tAmp, stPx);
       }
-      ctx.stroke();
-      ctx.strokeStyle = GRID_MAJOR;
-      ctx.beginPath();
-      for (let x = 0; x <= width; x += large) {
-        ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height);
-      }
-      for (let y = 0; y <= height; y += large) {
-        ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5);
-      }
-      ctx.stroke();
+
+      // Add subtle noise & wander to everything except asystole/vfib
+      v += baselineWander(tSec) * 0.5 + muscleNoise(tSec) * 0.8;
+
+      return v;
     };
 
     const render = (now: number) => {
-      if (!lastFrameRef.current) lastFrameRef.current = now;
-      const dtMs = Math.min(80, now - lastFrameRef.current);
+      const buf = bufferRef.current;
+      if (lastFrameRef.current === 0) lastFrameRef.current = now;
+      const dt = Math.min(100, now - lastFrameRef.current);
       lastFrameRef.current = now;
 
-      const pxAdvance = Math.max(1, Math.round((dtMs / 1000) * PX_PER_SEC));
-      const dtPerPx   = 1 / PX_PER_SEC;
-
-      const samples = samplesRef.current;
-      for (let i = 0; i < pxAdvance; i++) {
-        samples[cursorRef.current] = computeSample(dtPerPx);
-        cursorRef.current = (cursorRef.current + 1) % width;
+      // 25 mm/s sweep: ~2 px per frame @60fps → ~120 samples/frame @500Hz
+      const samplesToAdd = Math.max(1, Math.round(dt * (SAMPLE_RATE / 1000) * 0.5));
+      for (let i = 0; i < samplesToAdd; i++) {
+        sampleTRef.current += 1 / SAMPLE_RATE;
+        const v = sampleFor(sampleTRef.current);
+        buf.shift();
+        buf.push(v);
       }
 
       ctx.clearRect(0, 0, width, height);
-      drawGrid();
+      drawGrid(ctx, width, height);
 
+      // --- Draw waveform with slight thickness variation ---
       ctx.strokeStyle = ECG_COLOR;
       ctx.lineWidth = 1.6;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
       ctx.shadowColor = ECG_COLOR;
       ctx.shadowBlur = 3;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
 
       const baseY = height / 2;
-      const cursor = cursorRef.current;
       ctx.beginPath();
-      let pen = false;
-      for (let i = 0; i < width; i++) {
-        const ahead = (i - cursor + width) % width;
-        if (ahead < ERASE_BAR_PX) { pen = false; continue; }
-        const v = samples[i];
-        if (v == null) { pen = false; continue; }
-        const y = baseY + v;
-        if (!pen) { ctx.moveTo(i + 0.5, y); pen = true; }
-        else      { ctx.lineTo(i + 0.5, y); }
+      for (let x = 0; x < buf.length; x++) {
+        const y = baseY + buf[x];
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      const leadIdx = (cursor - 1 + width) % width;
-      const leadV = samples[leadIdx];
-      if (leadV != null) {
-        ctx.fillStyle = ECG_COLOR;
-        ctx.shadowColor = ECG_COLOR;
-        ctx.shadowBlur = 8;
-        ctx.beginPath();
-        ctx.arc(leadIdx + 0.5, baseY + leadV, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-      }
+      // --- Leading-edge phosphor glow dot ---
+      const leadX = buf.length - 1;
+      const leadY = baseY + buf[leadX];
+      ctx.fillStyle = ECG_COLOR;
+      ctx.shadowColor = ECG_COLOR;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(leadX, leadY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // --- CRT-style eraser bar ---
+      ctx.fillStyle = 'rgba(0,0,0,0.92)';
+      ctx.fillRect(0, 0, 10, height);
 
       animRef.current = requestAnimationFrame(render);
     };

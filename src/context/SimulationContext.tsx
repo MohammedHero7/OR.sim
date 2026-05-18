@@ -1,15 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect, AlarmLimits, AlarmPriority } from '../types';
+import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect } from '../types';
 import { tickPatientState, applyMedicationEffect } from '../engine/physiologyEngine';
 import { getMedById } from '../data/pharmacology';
-import { monitorAudio } from '../engine/monitorAudio';
-import { 
-  collection, 
-  doc, 
-  addDoc, 
-  setDoc,
-} from 'firebase/firestore';
-import { db, auth } from '../lib/firebase';
+import { supabase } from '../lib/supabase';
 import { getSocket, getRoomFromUrl, shareableLink } from '../lib/socket';
 
 interface SimContextValue {
@@ -29,15 +22,9 @@ interface SimContextValue {
   performAirwayAction: (action: string) => void;
   cycleNIBP: () => void;
   setFio2: (f: number) => void;
-  setVentilator: (settings: Partial<Pick<PatientState,
-    'ventMode' | 'ventRR' | 'ventTV' | 'ventPinsp' | 'ventPEEP' | 'ventIE'>>) => void;
-  setInhalationAgent: (agent: 'sevoflurane' | 'isoflurane' | 'desflurane' | 'n2o', percent: number) => void;
   giveFluid: (label: string, ml: number) => void;
   logAction: (type: ActionLog['actionType'], description: string, details?: Record<string, unknown>) => void;
   updatePatientState: (partial: Partial<PatientState>) => void;
-  alarmLimits: AlarmLimits;
-  setAlarmLimits: (limits: Partial<AlarmLimits>) => void;
-  alarmPriority: AlarmPriority;
   // Multi-user (Socket.IO)
   isHost: boolean;
   peerCount: number;
@@ -55,8 +42,6 @@ const defaultState: PatientState = {
   rr: 14,
   bis: 97,
   tof: 4,
-  tofRatio: 1,
-  nmbType: null,
   temp: 37.0,
   glucose: 105,
   peakPressure: 0,
@@ -66,7 +51,6 @@ const defaultState: PatientState = {
   isMasked: false,
   isArrested: false,
   isBronchospasm: false,
-  isLaryngospasm: false,
   isVentilating: false,
   rhythm: 'nsr',
   stSegment: 0,
@@ -82,23 +66,6 @@ const defaultState: PatientState = {
   airwayInterventions: [],
   preoxygenated: false,
   fio2: 0.21,
-  ventMode: 'VC',
-  ventRR: 12,
-  ventTV: 480,
-  ventPinsp: 16,
-  ventPEEP: 5,
-  ventIE: 2,
-  etSevoflurane: 0,
-  etIsoflurane: 0,
-  etDesflurane: 0,
-  etN2O: 0,
-  svr: 1200,
-  co: 5.0,
-  cvp: 5,
-  sv: 70,
-  icp: 10,
-  cpp: 81,
-  isAutoregulationBroken: false,
 };
 
 const SimContext = createContext<SimContextValue | null>(null);
@@ -111,64 +78,6 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [selectedScenario, setSelectedScenario] = useState<Scenario | null>(null);
   const [nibpCycling, setNibpCycling] = useState(false);
-  const [alarmLimits, setAlarmLimitsState] = useState<AlarmLimits>({
-    hrLow: 40,
-    hrHigh: 140,
-    bpSysLow: 90,
-    bpSysHigh: 180,
-    spo2Low: 94,
-    etco2Low: 25,
-    etco2High: 50,
-  });
-  const [alarmPriority, setAlarmPriority] = useState<AlarmPriority>('none');
-
-  const setAlarmLimits = useCallback((limits: Partial<AlarmLimits>) => {
-    setAlarmLimitsState(prev => ({ ...prev, ...limits }));
-    if (isHostRef.current) {
-      try { getSocket().emit('action', { kind: 'setAlarmLimits', limits }); } catch { /* offline */ }
-    }
-  }, []);
-
-  // ---- Alarm calculation ----------------------------------------------------
-  useEffect(() => {
-    if (!isRunning) {
-      setAlarmPriority('none');
-      monitorAudio.setAlarm('none');
-      return;
-    }
-
-    const { hr, bpSys, spo2, etco2, isArrested, status } = patientState;
-    let prio: AlarmPriority = 'none';
-
-    if (status === 'dead' || isArrested || spo2 < 85 || bpSys < 60) {
-      prio = 'high';
-    } else if (
-      hr < alarmLimits.hrLow || hr > alarmLimits.hrHigh ||
-      spo2 < alarmLimits.spo2Low ||
-      bpSys < alarmLimits.bpSysLow || bpSys > alarmLimits.bpSysHigh ||
-      etco2 < alarmLimits.etco2Low || etco2 > alarmLimits.etco2High
-    ) {
-      prio = 'medium';
-    }
-
-    setAlarmPriority(prio);
-    monitorAudio.setAlarm(prio);
-  }, [patientState, alarmLimits, isRunning]);
-
-  // ---- Pulse Beeper ---------------------------------------------------------
-  useEffect(() => {
-    if (!isRunning || patientState.status === 'dead' || patientState.isArrested) return;
-
-    const hr = patientState.hr;
-    if (hr <= 0) return;
-
-    const intervalMs = (60 / hr) * 1000;
-    const interval = setInterval(() => {
-      monitorAudio.playPulse(patientState.spo2);
-    }, intervalMs);
-
-    return () => clearInterval(interval);
-  }, [patientState.hr, patientState.spo2, patientState.status, patientState.isArrested, isRunning]);
 
   // ---- Multi-user (Socket.IO) state -----------------------------------------
   // The first client in a room becomes the "host" — they run the physiology
@@ -205,17 +114,16 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       setActionLogs((prev) => [log, ...prev]);
 
       if (sessionIdRef.current) {
-        const logPath = `sim_sessions/${sessionIdRef.current}/logs`;
         try {
-          await addDoc(collection(db, logPath), {
+          await supabase.from('sim_action_logs').insert({
+            session_id: sessionIdRef.current,
             elapsed_seconds: log.elapsedSeconds,
             action_type: type,
             description,
             details: details ?? {},
-            timestamp: new Date().toISOString()
           });
-        } catch (error) {
-          console.warn('Logging offline or error:', error);
+        } catch {
+          // offline / unconfigured supabase — ignore
         }
       }
     },
@@ -240,29 +148,30 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     } catch { /* socket not ready */ }
 
     try {
-      const sessionRef = doc(collection(db, 'sim_sessions'));
-      const id = sessionRef.id;
-      
-      await setDoc(sessionRef, {
-        scenario_id: scenario.id,
-        scenario_name: scenario.name,
-        patient_state: initialState,
-        outcome: 'in_progress',
-        started_at: new Date().toISOString(),
-        user_id: auth.currentUser?.uid || 'guest'
-      });
+      const { data } = await supabase
+        .from('sim_sessions')
+        .insert({
+          scenario_id: scenario.id,
+          scenario_name: scenario.name,
+          patient_state: initialState,
+          outcome: 'in_progress',
+        })
+        .select()
+        .maybeSingle();
 
-      sessionIdRef.current = id;
-      setSession({
-        id,
-        scenarioId: scenario.id,
-        scenarioName: scenario.name,
-        startedAt: new Date(),
-        elapsedSeconds: 0,
-        outcome: 'in_progress',
-      });
-    } catch (error) {
-      console.warn('Simulation start offline or error:', error);
+      if (data) {
+        sessionIdRef.current = data.id;
+        setSession({
+          id: data.id,
+          scenarioId: scenario.id,
+          scenarioName: scenario.name,
+          startedAt: new Date(data.started_at),
+          elapsedSeconds: 0,
+          outcome: 'in_progress',
+        });
+      }
+    } catch {
+      // offline
     }
 
     setTimeout(() => {
@@ -320,27 +229,9 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         targetState: effects,
       };
 
-      const newEffects: ActiveEffect[] = [tracked];
-
-      // Optional transient burst — used for things like RSI hypotension that
-      // last ~60 s and then wash out, layered on top of the sustained effect.
-      const transient = med.transientEffects?.(currentState, speed, doseVal);
-      if (transient) {
-        newEffects.push({
-          id: crypto.randomUUID(),
-          drug: `${med.id}_transient`,
-          effect: `${med.name} (transient)`,
-          startTime: elapsedRef.current,
-          onset: transient.onset ?? 5,
-          duration: transient.duration,
-          magnitude: 1,
-          targetState: transient.state,
-        });
-      }
-
       setPatientState((prev) => ({
         ...prev,
-        activeEffects: [...prev.activeEffects, ...newEffects],
+        activeEffects: [...prev.activeEffects, tracked],
       }));
       addLog(
         'medication',
@@ -371,61 +262,14 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
           onset = 1;
           break;
         case 'intubate':
-          // Intubation without adequate paralysis (or deep enough plane) →
-          // laryngospasm: the cords clamp shut, no gas exchange, peak airway
-          // pressure spikes, SpO2 falls.  No ETT placed.
-          if (!currentState.isParalyzed && currentState.bis > 60) {
-            addLog('airway', '⚠ Laryngospasm! Intubation attempted without paralysis / light plane');
-            patch = {
-              isLaryngospasm: true,
-              isApneic: true,
-              isMasked: false,
-              peakPressure: Math.max(currentState.peakPressure, 38),
-              spo2: Math.max(currentState.spo2 - 8, 0),
-              hr: Math.min(currentState.hr + 25, 180),
-            };
-            onset = 1;
-            break;
+          if (!currentState.isParalyzed && currentState.tof > 1) {
+            addLog('airway', 'Intubation — patient not paralyzed; risk of laryngospasm');
           }
-          patch = {
-            isIntubated: true,
-            isMasked: false,
-            isApneic: false,
-            isVentilating: true,
-            isLaryngospasm: false,
-            fio2: Math.max(currentState.fio2, 1.0),
-          };
+          patch = { isIntubated: true, isMasked: false, isApneic: false, isVentilating: true, fio2: Math.max(currentState.fio2, 1.0) };
           onset = 3;
           break;
         case 'extubate':
-          // Extubation safety check: paralyzed, deeply anesthetized, or apneic
-          // patients should NOT be extubated.  Doing so causes immediate
-          // hypoxia + airway loss + likely laryngospasm.
-          if (
-            currentState.isParalyzed ||
-            currentState.tof < 3 ||
-            currentState.bis < 70 ||
-            currentState.spo2 < 92
-          ) {
-            addLog('airway', '⚠ Premature extubation — patient not meeting extubation criteria');
-            patch = {
-              isIntubated: false,
-              isApneic: true,
-              isVentilating: false,
-              isLaryngospasm: !currentState.isParalyzed, // paralysed cords don't spasm
-              fio2: 0.21,
-              spo2: Math.max(currentState.spo2 - 4, 0),
-            };
-            onset = 1;
-            break;
-          }
-          patch = {
-            isIntubated: false,
-            isApneic: false,
-            isVentilating: false,
-            isLaryngospasm: false,
-            fio2: 0.21,
-          };
+          patch = { isIntubated: false, isApneic: false, isVentilating: false, fio2: 0.21 };
           onset = 1;
           break;
         case 'remove_mask':
@@ -455,9 +299,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
           onset = 3;
           break;
         case 'jaw_thrust':
-          // Larson manoeuvre: firm bilateral pressure at mandibular angle —
-          // clears partial laryngospasm and supports a patent upper airway.
-          patch = { isApneic: false, isLaryngospasm: false };
+          patch = { isApneic: false };
           onset = 1;
           break;
         case 'cpr':
@@ -560,44 +402,6 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     setPatientState((prev) => ({ ...prev, fio2: Math.max(0.21, Math.min(1, f)) }));
     addLog('ventilator', `FiO2 set to ${Math.round(f * 100)}%`);
   }, [addLog]);
-
-  const setVentilator = useCallback(
-    (settings: Partial<Pick<PatientState,
-      'ventMode' | 'ventRR' | 'ventTV' | 'ventPinsp' | 'ventPEEP' | 'ventIE'>>) => {
-      if (!isHostRef.current) {
-        try { getSocket().emit('action', { kind: 'setVentilator', settings }); } catch { /* offline */ }
-        return;
-      }
-      setPatientState((prev) => ({ ...prev, ...settings }));
-      const parts: string[] = [];
-      if (settings.ventMode) parts.push(`Mode ${settings.ventMode}`);
-      if (settings.ventRR != null) parts.push(`RR ${settings.ventRR}`);
-      if (settings.ventTV != null) parts.push(`TV ${settings.ventTV}mL`);
-      if (settings.ventPinsp != null) parts.push(`Pinsp ${settings.ventPinsp}cmH2O`);
-      if (settings.ventPEEP != null) parts.push(`PEEP ${settings.ventPEEP}`);
-      if (settings.ventIE != null) parts.push(`I:E 1:${settings.ventIE}`);
-      if (parts.length) addLog('ventilator', `Vent ${parts.join(' · ')}`);
-    },
-    [addLog]
-  );
-
-  const setInhalationAgent = useCallback(
-    (agent: 'sevoflurane' | 'isoflurane' | 'desflurane' | 'n2o', percent: number) => {
-      if (!isHostRef.current) {
-        try { getSocket().emit('action', { kind: 'setInhalationAgent', agent, percent }); } catch { /* offline */ }
-        return;
-      }
-      const key = agent === 'sevoflurane' ? 'etSevoflurane'
-        : agent === 'isoflurane' ? 'etIsoflurane'
-        : agent === 'desflurane' ? 'etDesflurane'
-        : 'etN2O';
-      const max = agent === 'n2o' ? 70 : agent === 'desflurane' ? 12 : agent === 'isoflurane' ? 5 : 8;
-      const clamped = Math.max(0, Math.min(max, percent));
-      setPatientState((prev) => ({ ...prev, [key]: clamped }));
-      addLog('ventilator', `${agent[0].toUpperCase() + agent.slice(1)} dialed to ${clamped}%`);
-    },
-    [addLog]
-  );
 
   const giveFluid = useCallback((label: string, ml: number) => {
     if (!isHostRef.current) {
@@ -745,11 +549,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
 
     const onAction = (payload: { kind: string; by?: string;
       medId?: string; speed?: 'fast' | 'slow'; dose?: number;
-      action?: string; f?: number; label?: string; ml?: number;
-      settings?: Partial<Pick<PatientState,
-        'ventMode' | 'ventRR' | 'ventTV' | 'ventPinsp' | 'ventPEEP' | 'ventIE'>>;
-      agent?: 'sevoflurane' | 'isoflurane' | 'desflurane' | 'n2o';
-      percent?: number; }) => {
+      action?: string; f?: number; label?: string; ml?: number; }) => {
       switch (payload.kind) {
         case 'administerMedication':
           if (payload.medId && payload.speed) administerMedication(payload.medId, payload.speed, payload.dose);
@@ -760,24 +560,15 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         case 'setFio2':
           if (typeof payload.f === 'number') setFio2(payload.f);
           break;
-        case 'setVentilator':
-          if (payload.settings) setVentilator(payload.settings);
-          break;
-        case 'setInhalationAgent':
-          if (payload.agent && typeof payload.percent === 'number') setInhalationAgent(payload.agent, payload.percent);
-          break;
         case 'giveFluid':
           if (payload.label && typeof payload.ml === 'number') giveFluid(payload.label, payload.ml);
-          break;
-        case 'setAlarmLimits':
-          if (payload.limits) setAlarmLimits(payload.limits);
           break;
       }
     };
 
     socket.on('action', onAction);
     return () => { socket.off('action', onAction); };
-  }, [isHost, administerMedication, performAirwayAction, setFio2, setVentilator, setInhalationAgent, giveFluid, setAlarmLimits]);
+  }, [isHost, administerMedication, performAirwayAction, setFio2, giveFluid]);
 
   return (
     <SimContext.Provider
@@ -798,14 +589,9 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         performAirwayAction,
         cycleNIBP,
         setFio2,
-        setVentilator,
-        setInhalationAgent,
         giveFluid,
         logAction: addLog,
         updatePatientState,
-        alarmLimits,
-        setAlarmLimits,
-        alarmPriority,
         isHost,
         peerCount,
         roomId,
