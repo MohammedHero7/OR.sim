@@ -32,6 +32,7 @@ export interface GroupMember {
   displayName: string;
   role: 'owner' | 'student';
   joinedAt: string;
+  canCreateScenarios?: boolean;
 }
 
 export interface CaseRecord {
@@ -283,4 +284,20 @@ export function clearInviteFromUrl(): void {
   url.searchParams.delete('invite');
   url.searchParams.delete('name');
   window.history.replaceState({}, '', url.toString());
+}
+
+export async function updateMemberPermission(
+  groupId: string,
+  memberId: string,
+  canCreateScenarios: boolean
+): Promise<void> {
+  try {
+    await setDoc(doc(db, `groups/${groupId}/members`, memberId), { canCreateScenarios }, { merge: true });
+  } catch (error) {
+    console.error('Failed to update member permission:', error);
+    const members = readLocal<GroupMember>(KEY_MEMBERS).map((m) =>
+      m.id === memberId ? { ...m, canCreateScenarios } : m
+    );
+    writeLocal(KEY_MEMBERS, members);
+  }
 }

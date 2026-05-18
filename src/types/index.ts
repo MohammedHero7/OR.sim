@@ -219,3 +219,95 @@ export interface ScenarioScore {
   completedAt: Date;
   success: boolean;
 }
+
+// ─ Custom Scenario Builder Types ─────────────────────────────────────────
+
+export type ScriptedEventType = 'medication' | 'airway' | 'trigger' | 'timed_state_change';
+
+interface ScriptedEventBase {
+  id: string;
+  atSeconds: number;
+}
+
+export interface ScriptedMedicationEvent extends ScriptedEventBase {
+  type: 'medication';
+  medId: string;
+  dose: number;
+  speed: 'fast' | 'slow';
+}
+
+export interface ScriptedAirwayEvent extends ScriptedEventBase {
+  type: 'airway';
+  action: string;
+}
+
+export type TriggerOperator = '<' | '<=' | '>' | '>=' | '==';
+
+export interface ScriptedTriggerEvent extends ScriptedEventBase {
+  type: 'trigger';
+  conditionVital: string;
+  conditionOperator: TriggerOperator;
+  conditionValue: number | boolean;
+  statePatch: Partial<PatientState>;
+  oneShot: boolean;
+}
+
+export interface ScriptedTimedStateChange extends ScriptedEventBase {
+  type: 'timed_state_change';
+  statePatch: Partial<PatientState>;
+  label?: string;
+}
+
+export type ScriptedEvent =
+  | ScriptedMedicationEvent
+  | ScriptedAirwayEvent
+  | ScriptedTriggerEvent
+  | ScriptedTimedStateChange;
+
+export interface SuccessCriterion {
+  type: 'vital_reaches' | 'action_performed' | 'medication_given' | 'any_of' | 'all_of';
+  vital?: keyof PatientState;
+  operator?: TriggerOperator;
+  value?: number | boolean;
+  actionFragment?: string;
+  medId?: string;
+  children?: SuccessCriterion[];
+}
+
+export interface CustomScenario {
+  id: string;
+  name: string;
+  category: ScenarioCategory;
+  description: string;
+  difficulty: 'beginner' | 'intermediate' | 'advanced';
+  initialState: Partial<PatientState>;
+  scriptedEvents: ScriptedEvent[];
+  successCriteria: SuccessCriterion;
+  hints: string[];
+  patientInfo: PatientInfo;
+  createdBy: string;
+  groupId?: string;
+}
+
+export interface SerializedActionLog {
+  id: string;
+  elapsedSeconds: number;
+  actionType: string;
+  description: string;
+  details?: Record<string, unknown>;
+  timestamp: string;
+}
+
+export interface CaseAttempt {
+  id: string;
+  caseId: string;
+  groupId: string;
+  userId: string;
+  displayName: string;
+  scenarioId: string;
+  score: number;
+  success: boolean;
+  actionLogs: SerializedActionLog[];
+  elapsedSeconds: number;
+  completedAt: string;
+}

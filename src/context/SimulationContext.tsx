@@ -43,6 +43,9 @@ interface SimContextValue {
   peerCount: number;
   roomId: string;
   shareLink: string;
+  // Custom scenario group context
+  setActiveGroupCase: (groupId: string, caseId: string) => void;
+  activeGroupCase: { groupId: string; caseId: string } | null;
 }
 
 const defaultState: PatientState = {
