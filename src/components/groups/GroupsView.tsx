@@ -11,6 +11,7 @@ import {
   X,
   UserPlus,
   ArrowLeft,
+  Brain,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { CustomScenario } from '../../types';
@@ -37,6 +38,7 @@ import { REGIONAL_TECHNIQUES } from '../../data/regional';
 import { useSim } from '../../context/SimulationContext';
 import ScenarioBuilder from './ScenarioBuilder';
 import CaseAttemptsModal from './CaseAttemptsModal';
+import AIScenarioGenerator from './AIScenarioGenerator';
 import { listGroupScenarios, customScenarioToRuntime } from '../../lib/customScenarios';
 
 export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () => void }) {
@@ -272,6 +274,7 @@ function GroupDetail({
   const [showInvite, setShowInvite] = useState(false);
   const [showAddCase, setShowAddCase] = useState(false);
   const [showScenarioBuilder, setShowScenarioBuilder] = useState(false);
+  const [showAIGenerator, setShowAIGenerator] = useState(false);
   const [caseAttemptsModal, setCaseAttemptsModal] = useState<{ caseId: string } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -313,6 +316,12 @@ function GroupDetail({
                 className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-3 py-2 rounded-lg"
               >
                 <Plus size={14} /> New Scenario
+              </button>
+              <button
+                onClick={() => setShowAIGenerator(true)}
+                className="flex items-center gap-1.5 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-400 hover:to-purple-500 text-white text-sm font-bold px-3 py-2 rounded-lg shadow-lg shadow-blue-500/30"
+              >
+                <Brain size={14} /> AI Generate
               </button>
               <button
                 onClick={async () => {
@@ -428,6 +437,13 @@ function GroupDetail({
           groupId={group.id}
           caseId={caseAttemptsModal.caseId}
           onClose={() => setCaseAttemptsModal(null)}
+        />
+      )}
+      {showAIGenerator && (
+        <AIScenarioGenerator
+          groupId={group.id}
+          onScenarioGenerated={() => refresh()}
+          onClose={() => setShowAIGenerator(false)}
         />
       )}
     </>
