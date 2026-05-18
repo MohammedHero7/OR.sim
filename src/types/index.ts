@@ -1,0 +1,213 @@
+export interface PatientState {
+  hr: number;
+  bpSys: number;
+  bpDia: number;
+  map: number;
+  spo2: number;
+  etco2: number;
+  rr: number;
+  bis: number;
+  tof: number; // 0-4 number of present twitches
+  tofRatio: number; // 0-1 train-of-four ratio (T4/T1) — only meaningful for nondepolarizing block
+  nmbType: 'depolarizing' | 'nondepolarizing' | null; // type of neuromuscular block (depol = succ; no fade)
+  temp: number; // Celsius
+  glucose: number; // mg/dL
+  peakPressure: number; // cm H2O (ventilator peak inspiratory pressure)
+  isApneic: boolean;
+  isIntubated: boolean;
+  isParalyzed: boolean;
+  isMasked: boolean;
+  isArrested: boolean;
+  isBronchospasm: boolean;
+  isLaryngospasm: boolean; // glottic closure — usually triggered by intubation w/o paralytic, light anesthesia
+  isVentilating: boolean; // mechanical ventilator active
+  rhythm: RhythmType;
+  stSegment: number; // deviation in mm
+  fasciculations: boolean;
+  seizures: boolean;
+  sweating: boolean;
+  pupilSize: number; // mm; 2 = pinpoint (opioid), 4 = normal, 7 = dilated
+  cyanosis: number; // 0-1
+  pallor: number; // 0-1 (shock/anemia)
+  flushing: number; // 0-1 (anaphylaxis/histamine)
+  status: 'alive' | 'dead';
+  activeEffects: ActiveEffect[];
+  airwayInterventions: AirwayIntervention[];
+  preoxygenated: boolean;
+  fio2: number; // 0.21 - 1.0
+  // --- Mechanical ventilator settings (only meaningful when isVentilating=true) ---
+  ventMode: VentMode;
+  ventRR: number; // breaths per minute (set rate)
+  ventTV: number; // tidal volume mL (VC mode)
+  ventPinsp: number; // inspiratory pressure cm H2O (PC / PSV)
+  ventPEEP: number; // cm H2O
+  ventIE: number; // I:E ratio expressed as 1:x (so 2 means 1:2)
+  // --- Inhalation agent end-tidal % ---
+  etSevoflurane: number; // expired %, e.g. 1.8
+  etIsoflurane: number;
+  etDesflurane: number;
+  etN2O: number; // %
+  // --- Advanced Hemodynamics ---
+  svr: number; // dyne·s/cm⁵ (Normal 800 - 1200)
+  co: number; // L/min (Normal 4 - 8)
+  cvp: number; // mmHg (Normal 2 - 6)
+  sv: number; // mL (Stroke volume)
+  // --- Advanced Neurology ---
+  icp: number; // mmHg (Normal < 15)
+  cpp: number; // mmHg (MAP - ICP)
+  isAutoregulationBroken: boolean; // if true, CPP directly follows MAP
+}
+
+export type VentMode = 'VC' | 'PC' | 'PSV' | 'SIMV';
+
+export type RhythmType =
+  | 'nsr'
+  | 'bradycardia'
+  | 'tachycardia'
+  | 'vfib'
+  | 'asystole'
+  | 'svt'
+  | 'vt'
+  | 'peaked_t'
+  | 'st_elevation'
+  | 'afib'
+  | 'pea'
+  | 'paced';
+
+export interface ActiveEffect {
+  id: string;
+  drug: string;
+  effect: string;
+  onset: number; // seconds to reach full effect
+  startTime: number; // elapsed seconds
+  duration: number; // seconds
+  magnitude: number; // 0-1
+  targetState: Partial<PatientState>; // final state changes to apply
+}
+
+export interface AirwayIntervention {
+  id: string;
+  type: string;
+  startTime: number; // elapsed seconds
+  onset: number; // seconds to reach full effect (typically 2-5 seconds)
+  targetState: Partial<PatientState>; // final state changes
+}
+
+export interface Medication {
+  id: string;
+  name: string;
+  category: MedCategory;
+  doseLabel: string;
+  onset: number; // seconds
+  duration: number; // seconds
+  color: string;
+  description: string;
+  effects: (state: PatientState, speed: 'fast' | 'slow', dose: number) => Partial<PatientState>;
+  sideEffects?: (state: PatientState, speed: 'fast' | 'slow') => Partial<PatientState>;
+  // Optional transient burst that decays much faster than the sustained effect (e.g. RSI hypotension).
+  transientEffects?: (state: PatientState, speed: 'fast' | 'slow', dose: number) => TransientEffect | null;
+  // Optional informational fields used by the Library.
+  classLabel?: string; // e.g. "GABA-A potentiator", "μ-opioid agonist"
+  imageUrl?: string;
+  details?: string; // long form library blurb
+}
+
+export interface DrugDetail {
+  mechanism: string;
+  pharmacokinetics: string;
+  indications: string[];
+  contraindications: string[];
+  sideEffects: string[];
+  complications: string[];
+  monitoring?: string[];
+  pearls?: string[];
+  references?: string[];
+}
+
+export interface TransientEffect {
+  state: Partial<PatientState>;
+  duration: number; // seconds
+  onset?: number; // seconds (default 5)
+}
+
+export type MedCategory =
+  | 'induction'
+  | 'opioid'
+  | 'paralytic'
+  | 'reversal'
+  | 'vasopressor'
+  | 'antiarrhythmic'
+  | 'volatile'
+  | 'bronchodilator'
+  | 'emergency'
+  | 'fluid'
+  | 'other';
+
+export interface ActionLog {
+  id: string;
+  elapsedSeconds: number;
+  actionType: 'medication' | 'airway' | 'positioning' | 'monitoring' | 'system' | 'vitals' | 'ventilator' | 'fluid';
+  description: string;
+  details?: Record<string, unknown>;
+  timestamp: Date;
+}
+
+export interface Scenario {
+  id: string;
+  name: string;
+  category: ScenarioCategory;
+  description: string;
+  difficulty: 'beginner' | 'intermediate' | 'advanced';
+  initialState: Partial<PatientState>;
+  triggerDelay?: number; // seconds before crisis starts
+  triggerEvent?: (state: PatientState) => Partial<PatientState>;
+  successCriteria: (state: PatientState, logs: ActionLog[]) => boolean;
+  failState: (state: PatientState) => boolean;
+  hints: string[];
+  patientInfo: PatientInfo;
+}
+
+export type ScenarioCategory =
+  | 'airway'
+  | 'cardiovascular'
+  | 'metabolic'
+  | 'neuro'
+  | 'routine';
+
+export interface PatientInfo {
+  name: string;
+  age: number;
+  weight: number; // kg
+  height: number; // cm
+  asa: 1 | 2 | 3 | 4 | 5;
+  allergies: string[];
+  procedure: string;
+}
+
+export interface SimSession {
+  id: string;
+  scenarioId: string;
+  scenarioName: string;
+  startedAt: Date;
+  elapsedSeconds: number;
+  outcome: 'in_progress' | 'success' | 'failure';
+}
+
+export interface MonitorModule {
+  id: string;
+  label: string;
+  enabled: boolean;
+  essential: boolean;
+}
+
+export interface AlarmLimits {
+  hrLow: number;
+  hrHigh: number;
+  bpSysLow: number;
+  bpSysHigh: number;
+  spo2Low: number;
+  etco2Low: number;
+  etco2High: number;
+}
+
+export type AlarmPriority = 'none' | 'low' | 'medium' | 'high';

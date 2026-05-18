@@ -1,0 +1,111 @@
+{
+  "entities": {
+    "Group": {
+      "title": "Group",
+      "description": "A group created by an instructor/owner for managing simulation cases.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique group ID" },
+        "name": { "type": "string", "description": "Display name of the group" },
+        "inviteCode": { "type": "string", "description": "Short code for joining the group" },
+        "ownerId": { "type": "string", "description": "UID of the user who owns the group" },
+        "ownerName": { "type": "string", "description": "Name of the group owner" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["id", "name", "inviteCode", "ownerId", "ownerName", "createdAt"]
+    },
+    "GroupMember": {
+      "title": "Group Member",
+      "description": "A member of a specific group (owner or student).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique member record ID" },
+        "groupId": { "type": "string", "description": "ID of the group this member belongs to" },
+        "userId": { "type": "string", "description": "Firebase UID of the user, if authenticated" },
+        "displayName": { "type": "string", "description": "Name displayed in the group" },
+        "role": { "type": "string", "enum": ["owner", "student"], "description": "Role within the group" },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "When the member joined" }
+      },
+      "required": ["id", "groupId", "displayName", "role", "joinedAt"]
+    },
+    "Case": {
+      "title": "Case",
+      "description": "A specific simulation scenario instance within a group.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique case ID" },
+        "groupId": { "type": "string", "description": "ID of the group this case belongs to" },
+        "scenarioId": { "type": "string", "description": "ID of the base scenario" },
+        "title": { "type": "string", "description": "Title for this specific case" },
+        "regionalTechniqueId": { "type": "string", "description": "Optional regional technique ID" },
+        "notes": { "type": "string", "description": "Instructor notes or debriefing info" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["id", "groupId", "scenarioId", "title", "createdAt"]
+    },
+    "EditorOverride": {
+      "title": "Editor Override",
+      "description": "Visual or behavioral overrides for simulator elements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "room_id": { "type": "string" },
+        "element_id": { "type": "string" },
+        "data": { "type": "object" }
+      },
+      "required": ["id", "room_id", "element_id", "data"]
+    },
+    "DynamicElement": {
+      "title": "Dynamic Element",
+      "description": "Custom UI elements added via the editor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "room_id": { "type": "string" },
+        "element_id": { "type": "string" },
+        "type": { "type": "string" },
+        "data": { "type": "object" }
+      },
+      "required": ["id", "room_id", "element_id", "type", "data"]
+    },
+    "ActionLog": {
+      "title": "Action Log",
+      "description": "Log of actions performed during a simulation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "case_id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "action": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "case_id", "action", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/groups/{groupId}": {
+      "schema": "Group",
+      "description": "Top-level collection for groups."
+    },
+    "/groups/{groupId}/members/{memberId}": {
+      "schema": "GroupMember",
+      "description": "Sub-collection of members for each group."
+    },
+    "/groups/{groupId}/cases/{caseId}": {
+      "schema": "Case",
+      "description": "Sub-collection of cases for each group."
+    },
+    "/editor_overrides/{overrideId}": {
+      "schema": "EditorOverride",
+      "description": "Collection for editor overrides."
+    },
+    "/editor_dynamic_elements/{elementId}": {
+      "schema": "DynamicElement",
+      "description": "Collection for dynamic elements."
+    },
+    "/sim_action_logs/{logId}": {
+      "schema": "ActionLog",
+      "description": "Collection for simulation action logs."
+    }
+  }
+}
