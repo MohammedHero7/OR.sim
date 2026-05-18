@@ -49,7 +49,7 @@ export default function PatientAvatar() {
 
         <div className="grid grid-cols-3 gap-2 text-xs">
           <Mini label="HR" value={s.hr ? `${s.hr}` : '--'} unit="bpm" alert={s.hr > 0 && (s.hr < 50 || s.hr > 120)} />
-          <Mini label="BP" value={s.bpSys > 0 ? `${s.bpSys}/${s.bpDia}` : '--'} unit="mmHg" alert={s.bpSys > 0 && (s.bpSys < 90 || s.bpSys > 160)} />
+          <Mini label="BP" value={s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '--'} unit="mmHg" alert={s.bpSys > 0 && (s.bpSys < 90 || s.bpSys > 160)} />
           <Mini label="T" value={s.temp.toFixed(1)} unit="°C" alert={s.temp > 38.3 || s.temp < 35.5} />
         </div>
 
