@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, LayoutGrid, List, BookOpen, Users, LogOut } from 'lucide-react';
+import { Heart, LayoutGrid, List, BookOpen, Users, LogOut } from 'lucide-react';
 import { SimulationProvider, useSim } from './context/SimulationContext';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import ScenarioSelector from './components/ScenarioSelector';
@@ -35,11 +35,15 @@ function AppShell() {
   return (
     <div className="h-screen flex flex-col bg-gray-100 lg:overflow-hidden" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
       {/* Top nav bar */}
-      <header className="flex-shrink-0 h-11 bg-slate-900 border-b border-slate-700 flex items-center justify-between px-4 z-20">
+      <header className="flex-shrink-0 h-14 bg-gradient-to-r from-blue-950 via-slate-900 to-blue-950 border-b border-blue-500/30 flex items-center justify-between px-6 z-20 shadow-lg">
         <div className="flex items-center gap-3">
-          <Activity size={16} className="text-green-400" />
-          <span className="text-white text-sm font-bold tracking-tight">MedSick</span>
-          <span className="text-slate-500 text-xs hidden sm:block">Anesthesia OR Simulator</span>
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-blue-500 flex items-center justify-center shadow-lg">
+            <Heart size={18} className="text-white" />
+          </div>
+          <div>
+            <span className="text-white text-sm font-black tracking-tight">MedSick</span>
+            <span className="text-blue-300 text-xs hidden sm:block">Anesthesia OR Simulator</span>
+          </div>
         </div>
 
         <div className="flex items-center gap-1">
@@ -78,37 +82,37 @@ function AppShell() {
             label="Groups"
           />
           {/* User chip */}
-          <div className="hidden sm:flex items-center gap-1.5 ml-2 px-2 py-1 rounded bg-slate-800/60 border border-slate-700">
+          <div className="hidden sm:flex items-center gap-2 ml-3 px-3 py-1.5 rounded-lg bg-white/10 border border-blue-400/30 backdrop-blur-sm">
             {user.avatarUrl ? (
-              <img src={user.avatarUrl} alt="" className="w-5 h-5 rounded-full" />
+              <img src={user.avatarUrl} alt="" className="w-5 h-5 rounded-full ring-1 ring-blue-300/50" />
             ) : (
-              <div className="w-5 h-5 rounded-full bg-blue-500 text-white text-xs flex items-center justify-center font-bold">
+              <div className="w-5 h-5 rounded-full bg-gradient-to-br from-blue-400 to-emerald-400 text-white text-xs flex items-center justify-center font-bold">
                 {user.displayName.slice(0, 1).toUpperCase()}
               </div>
             )}
-            <span className="text-xs text-slate-200">{user.displayName}</span>
+            <span className="text-xs text-slate-200 font-medium">{user.displayName}</span>
             {user.guest && (
-              <span className="text-xs text-amber-400 italic">guest</span>
+              <span className="text-xs text-amber-300 italic font-semibold">guest</span>
             )}
             <button
               onClick={signOut}
-              className="ml-1 text-xs text-slate-400 hover:text-white"
+              className="ml-1 text-xs text-slate-400 hover:text-emerald-300 transition-colors"
               title="Sign out"
             >
               <LogOut size={12} />
             </button>
           </div>
           {isRunning && (
-            <div className="ml-2 flex items-center gap-1.5 text-xs text-green-400">
-              <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-              <span className="hidden sm:block font-medium">{selectedScenario?.name}</span>
+            <div className="ml-3 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-xs text-emerald-300">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="hidden sm:block font-semibold">{selectedScenario?.name}</span>
             </div>
           )}
         </div>
       </header>
 
       {/* Main content — fixed pane on desktop, scrollable column on mobile/tablet */}
-      <div className="flex-1 overflow-y-auto lg:overflow-hidden">
+      <div className="flex-1 overflow-y-auto lg:overflow-hidden bg-gradient-to-br from-blue-950 via-slate-900 to-slate-950">
         {view === 'library' ? (
           <LibraryView />
         ) : view === 'groups' ? (
@@ -117,10 +121,10 @@ function AppShell() {
           <div className="h-full overflow-y-auto">
             <ScenarioSelector />
             {selectedScenario && (
-              <div className="fixed bottom-6 right-6 z-50">
+              <div className="fixed bottom-8 right-8 z-50">
                 <button
                   onClick={() => setView('simulator')}
-                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-5 py-3 rounded-xl font-semibold text-sm shadow-2xl transition-all"
+                  className="flex items-center gap-2 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-2xl shadow-emerald-500/40 transition-all transform hover:scale-105"
                 >
                   <LayoutGrid size={16} />
                   Open Simulator
@@ -188,8 +192,8 @@ function NavBtn({
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed
-        ${active ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed
+        ${active ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30' : 'text-slate-300 hover:text-white hover:bg-blue-500/20'}`}
     >
       {icon}
       {label}
