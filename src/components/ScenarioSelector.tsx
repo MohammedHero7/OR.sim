@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Activity, ChevronRight, Star, AlertTriangle, BookOpen } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Activity, ChevronRight, Star, AlertTriangle, BookOpen, CheckCircle } from 'lucide-react';
 import { useSim } from '../context/SimulationContext';
 import { SCENARIOS } from '../data/scenarios';
-import { Scenario, ScenarioCategory } from '../types';
+import { Scenario, ScenarioCategory, ScenarioScore } from '../types';
 
 const CATEGORY_LABELS: Record<ScenarioCategory, string> = {
   airway: 'Airway / Respiratory',
@@ -31,6 +31,16 @@ const CATEGORY_ORDER: ScenarioCategory[] = ['routine', 'airway', 'cardiovascular
 export default function ScenarioSelector() {
   const { startSimulation, isRunning, selectedScenario } = useSim();
   const [selectedCategory, setSelectedCategory] = useState<ScenarioCategory | 'all'>('all');
+
+  const scores: ScenarioScore[] = useMemo(
+    () => JSON.parse(localStorage.getItem('scenarioScores') || '[]'),
+    []
+  );
+
+  const scoreMap = useMemo(
+    () => new Map(scores.map((s) => [s.scenarioId, s])),
+    [scores]
+  );
 
   const filtered = selectedCategory === 'all'
     ? SCENARIOS
@@ -104,6 +114,7 @@ export default function ScenarioSelector() {
               scenario={scenario}
               onStart={() => startSimulation(scenario)}
               isActive={selectedScenario?.id === scenario.id && isRunning}
+              score={scoreMap.get(scenario.id)}
             />
           ))}
         </div>
@@ -116,10 +127,12 @@ function ScenarioCard({
   scenario,
   onStart,
   isActive,
+  score,
 }: {
   scenario: Scenario;
   onStart: () => void;
   isActive: boolean;
+  score?: ScenarioScore;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -143,8 +156,16 @@ function ScenarioCard({
           </span>
         </div>
 
-        {/* Name */}
-        <h3 className="font-bold text-white text-sm mb-1.5 leading-tight">{scenario.name}</h3>
+        {/* Name + Completion badge */}
+        <div className="flex items-start justify-between gap-2 mb-1.5">
+          <h3 className="font-bold text-white text-sm leading-tight flex-1">{scenario.name}</h3>
+          {score && (
+            <div className="flex items-center gap-1">
+              <CheckCircle size={14} className="text-green-400 flex-shrink-0" />
+              <span className="text-xs font-semibold text-green-400">{score.highestScore}</span>
+            </div>
+          )}
+        </div>
         <p className="text-xs text-slate-400 leading-relaxed">{scenario.description}</p>
 
         {/* Patient info */}

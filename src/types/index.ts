@@ -211,3 +211,11 @@ export interface AlarmLimits {
 }
 
 export type AlarmPriority = 'none' | 'low' | 'medium' | 'high';
+
+export interface ScenarioScore {
+  scenarioId: string;
+  scenarioName: string;
+  highestScore: number;
+  completedAt: Date;
+  success: boolean;
+}

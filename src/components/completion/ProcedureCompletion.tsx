@@ -1,5 +1,7 @@
 import { CheckCircle, XCircle, BarChart3, Clock, Zap } from 'lucide-react';
+import { useEffect } from 'react';
 import { useSim } from '../../context/SimulationContext';
+import { ScenarioScore } from '../../types';
 
 interface CompletionStats {
   success: boolean;
@@ -21,6 +23,30 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
   const { patientState, actionLogs, elapsedSeconds, selectedScenario } = useSim();
 
   const stats = calculateStats();
+
+  // Save score to localStorage
+  useEffect(() => {
+    if (selectedScenario) {
+      const scores: ScenarioScore[] = JSON.parse(localStorage.getItem('scenarioScores') || '[]');
+      const existingIndex = scores.findIndex((s) => s.scenarioId === selectedScenario.id);
+
+      const newScore: ScenarioScore = {
+        scenarioId: selectedScenario.id,
+        scenarioName: selectedScenario.name,
+        highestScore: Math.max(stats.score, existingIndex >= 0 ? scores[existingIndex].highestScore : 0),
+        completedAt: new Date(),
+        success: stats.success,
+      };
+
+      if (existingIndex >= 0) {
+        scores[existingIndex] = newScore;
+      } else {
+        scores.push(newScore);
+      }
+
+      localStorage.setItem('scenarioScores', JSON.stringify(scores));
+    }
+  }, [selectedScenario, stats.score, stats.success]);
 
   function calculateStats(): CompletionStats {
     const timeMinutes = Math.round(elapsedSeconds / 60);
