@@ -2,8 +2,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-// THIS IS THE CORRECT IMPORT FOR FIREBASE AI LOGIC
-import { getGenerativeModel, getVertexAI } from 'firebase/vertexai-preview';
 
 
 const firebaseConfig = {
@@ -23,11 +21,6 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const googleProvider = new GoogleAuthProvider();
-
-// Initialize Gemini AI using Firebase AI Logic
-// No direct API key needed here for client-side via Firebase AI Logic
-const vertexAI = getVertexAI(app);
-export const generativeModel = getGenerativeModel(vertexAI, { model: 'gemini-1.5-flash' });
 
 // --- Your existing Firestore error handling and types ---
 export enum OperationType {

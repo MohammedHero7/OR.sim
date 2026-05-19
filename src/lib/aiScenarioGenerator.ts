@@ -1,4 +1,3 @@
-import { generativeModel } from './firebase';
 import { CustomScenario, ScriptedEvent, PatientState } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -15,64 +14,26 @@ export async function generateScenarioWithAI(
   groupId?: string
 ): Promise<CustomScenario | null> {
   try {
-    const systemPrompt = `You are a medical anesthesia simulator expert. Generate a detailed anesthesia scenario based on user input.
-You MUST respond with ONLY a valid JSON object, no markdown, no extra text. The JSON must be valid and parseable.
+    // Call backend API instead of Firebase
+    const response = await fetch("/api/generate-scenario", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ 
+        userRequest: userPrompt,
+        detailed: true // Request detailed scenario with patient info
+      }),
+    });
 
-Return format (EXACTLY this structure, as pure JSON):
-{
-  "title": "Scenario Title",
-  "description": "Detailed scenario description",
-  "difficulty": "beginner|intermediate|advanced",
-  "category": "airway|cardiovascular|metabolic|neuro|routine",
-  "patientAge": 45,
-  "patientName": "Patient Name",
-  "patientWeight": 75,
-  "patientHeight": 175,
-  "patientAsa": 2,
-  "procedure": "Type of surgery/procedure",
-  "allergies": ["allergy1", "allergy2"],
-  "initialStatePatch": {
-    "spo2": 98,
-    "hr": 75,
-    "bpSys": 120,
-    "bpDia": 80,
-    "temp": 37.0,
-    "etco2": 38,
-    "fio2": 21
-  },
-  "scriptedEvents": [
-    {"type": "medication", "atSeconds": 30, "medId": "propofol", "dose": 2, "speed": "fast"},
-    {"type": "airway", "atSeconds": 60, "action": "intubate"},
-    {"type": "timed_state_change", "atSeconds": 90, "label": "Anesthesia effect", "statePatch": {"hr": 65}}
-  ],
-  "hints": ["Hint 1", "Hint 2"]
-}
-
-User request: "${userPrompt}"`;
-
-    const result = await generativeModel.generateContent(systemPrompt);
-    const responseText = result.response.text().trim();
-
-    // Try to parse the response as JSON
-    let scenarioData;
-    try {
-      scenarioData = JSON.parse(responseText);
-    } catch (parseError) {
-      // Try to extract JSON from markdown code blocks
-      const jsonMatch = responseText.match(/```(?:json)?\s*([\s\S]*?)```/);
-      if (jsonMatch && jsonMatch[1]) {
-        try {
-          scenarioData = JSON.parse(jsonMatch[1].trim());
-        } catch (blockParseError) {
-          console.error('Failed to parse JSON from code block:', blockParseError);
-          console.error('Raw response:', responseText);
-          return null;
-        }
-      } else {
-        console.error('Failed to parse AI response - no JSON found:', responseText);
-        return null;
-      }
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error("Error from server:", errorData);
+      return null;
     }
+
+    const data = await response.json();
+    const scenarioData = data.scenario;
 
     // Validate required fields
     if (!scenarioData.title || !scenarioData.category || !scenarioData.difficulty) {
