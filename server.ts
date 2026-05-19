@@ -3,6 +3,11 @@ import { createServer } from "http";
 import { Server } from "socket.io";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+import Anthropic from "@anthropic-ai/sdk";
+
+const anthropic = new Anthropic({
+  apiKey: process.env.ANTHROPIC_API_KEY,
+});
 
 async function startServer() {
   const app = express();
@@ -126,6 +131,73 @@ async function startServer() {
     socket.on("disconnect", () => {
       console.log("Client disconnected:", socket.id);
     });
+  });
+
+  // Express middleware
+  app.use(express.json());
+
+  // API endpoint for Claude scenario generation
+  app.post("/api/generate-scenario", async (req, res) => {
+    try {
+      const { userRequest } = req.body;
+
+      if (!userRequest) {
+        return res.status(400).json({ error: "User request is required" });
+      }
+
+      const prompt = `You are an AI assistant designed to create immersive medical simulation scenarios for "OR-sim", an anesthesia operating room simulator.
+
+Based on the following instructor request, generate a detailed scenario for medical students.
+
+Format your response as ONLY a valid JSON object (no markdown, no extra text) with these keys:
+- title: string (short scenario name)
+- description: string (comprehensive overview, up to 1000 characters)
+- characters: string[] (key roles involved, e.g., "Patient", "Surgeon", "Circulating Nurse")
+- setting: string (where the scenario takes place)
+- objectives: string[] (learning goals/challenges)
+
+Example output:
+{
+  "title": "Difficult Airway Management",
+  "description": "A 65-year-old male patient with obesity and limited neck mobility presents for elective surgery. Anesthesia induction reveals a difficult airway with limited mouth opening. Trainees must quickly assess the situation, prepare alternative airway equipment, and manage the patient safely.",
+  "characters": ["Anesthesiologist", "Surgeon", "Surgical Nurse", "Patient (65M, obese)"],
+  "setting": "Operating Room, General Surgery Suite",
+  "objectives": ["Assess airway difficulty", "Prepare backup equipment", "Communicate with surgical team", "Manage emergency intubation"]
+}
+
+Instructor Request: "${userRequest}"
+
+Generate the scenario now. Respond ONLY with valid JSON:`;
+
+      const message = await anthropic.messages.create({
+        model: "claude-3-5-sonnet-20241022",
+        max_tokens: 1024,
+        messages: [
+          {
+            role: "user",
+            content: prompt,
+          },
+        ],
+      });
+
+      const responseText = message.content[0].type === 'text' ? message.content[0].text : '';
+      
+      // Clean up any markdown formatting
+      const jsonString = responseText
+        .replace(/```json\n?/g, '')
+        .replace(/```\n?/g, '')
+        .trim();
+
+      const scenario = JSON.parse(jsonString);
+
+      res.json({ success: true, scenario });
+    } catch (error) {
+      console.error("Error generating scenario:", error);
+      res.status(500).json({
+        error: "Failed to generate scenario",
+        details: error instanceof Error ? error.message : String(error),
+      });
+    }
   });
 
   // Vite middleware for development
