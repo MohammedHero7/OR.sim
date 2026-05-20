@@ -46,6 +46,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [autoJoinNote, setAutoJoinNote] = useState<string | null>(null);
+  const [pendingInvite, setPendingInvite] = useState<Group | null>(null);
 
   const refreshGroups = useCallback(async () => {
     if (!user) return;
@@ -58,10 +59,11 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
     refreshGroups();
   }, [refreshGroups]);
 
-  // Auto-join when arriving via invite URL.
+  // Detect invite URL and surface a name-prompt modal — the joiner always
+  // chooses their own display name; the leader cannot pre-fill it.
   useEffect(() => {
     if (!user) return;
-    const { code, name } = readInviteFromUrl();
+    const { code } = readInviteFromUrl();
     if (!code) return;
     (async () => {
       const g = await findGroupByInvite(code);
@@ -70,14 +72,23 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
         clearInviteFromUrl();
         return;
       }
-      const display = name || user.displayName;
-      await joinGroup(g.id, display, user.guest ? null : user.id);
-      setActiveGroupId(g.id);
-      setAutoJoinNote(`Joined "${g.name}" as ${display}.`);
-      clearInviteFromUrl();
-      refreshGroups();
+      setPendingInvite(g);
     })();
-  }, [user, refreshGroups]);
+  }, [user]);
+
+  const confirmJoin = useCallback(async (displayName: string) => {
+    if (!user || !pendingInvite) return;
+    const name = displayName.trim() || user.displayName;
+    // Always give guests a fresh per-join id so multiple students from the same
+    // browser/session don't collide on the same member doc.
+    const userId = user.guest ? null : user.id;
+    await joinGroup(pendingInvite.id, name, userId);
+    setActiveGroupId(pendingInvite.id);
+    setAutoJoinNote(`Joined "${pendingInvite.name}" as ${name}.`);
+    setPendingInvite(null);
+    clearInviteFromUrl();
+    refreshGroups();
+  }, [user, pendingInvite, refreshGroups]);
 
   if (!user) return null;
 
@@ -174,6 +185,18 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
               refreshGroups();
             }}
             onOpenSimulator={onOpenSimulator}
+          />
+        )}
+
+        {pendingInvite && (
+          <JoinPromptModal
+            group={pendingInvite}
+            defaultName=""
+            onConfirm={confirmJoin}
+            onCancel={() => {
+              setPendingInvite(null);
+              clearInviteFromUrl();
+            }}
           />
         )}
       </div>
@@ -479,9 +502,9 @@ function Card({
 // ─────────────────────────────────────────────────────────────────────────────
 
 function InviteModal({ group, onClose }: { group: Group; onClose: () => void }) {
-  const [studentName, setStudentName] = useState('');
   const [copied, setCopied] = useState(false);
-  const url = buildInviteUrl(group.inviteCode, studentName.trim() || undefined);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const url = buildInviteUrl(group.inviteCode);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
@@ -495,25 +518,14 @@ function InviteModal({ group, onClose }: { group: Group; onClose: () => void }) 
               <Link2 size={16} /> Invite to {group.name}
             </h2>
             <p className="text-xs text-gray-500 mt-1">
-              Share this link. Optionally pre-fill the student's name so it appears
-              in the roster automatically when they accept.
+              Share this link with as many students as you like — each one will be
+              asked to enter their own name when they join.
             </p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
             <X size={18} />
           </button>
         </div>
-
-        <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
-          Student name (optional)
-        </label>
-        <input
-          type="text"
-          value={studentName}
-          onChange={(e) => setStudentName(e.target.value)}
-          placeholder="e.g. Jane Doe"
-          className="mt-1 w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400"
-        />
 
         <div className="mt-3">
           <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
@@ -543,7 +555,83 @@ function InviteModal({ group, onClose }: { group: Group; onClose: () => void }) 
           <div className="font-semibold mb-1 flex items-center gap-1.5">
             <Clipboard size={12} /> Or share the code directly
           </div>
-          <div className="font-mono text-base text-gray-900">{group.inviteCode}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-mono text-base text-gray-900">{group.inviteCode}</div>
+            <button
+              onClick={async () => {
+                await navigator.clipboard.writeText(group.inviteCode);
+                setCodeCopied(true);
+                setTimeout(() => setCodeCopied(false), 1500);
+              }}
+              className="text-xs text-blue-600 hover:text-blue-700 font-semibold"
+            >
+              {codeCopied ? 'Copied' : 'Copy code'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+function JoinPromptModal({
+  group,
+  defaultName,
+  onConfirm,
+  onCancel,
+}: {
+  group: Group;
+  defaultName: string;
+  onConfirm: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(defaultName);
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl">
+        <div className="flex items-start justify-between mb-3">
+          <div>
+            <h2 className="text-lg font-bold flex items-center gap-2">
+              <UserPlus size={16} /> Join "{group.name}"
+            </h2>
+            <p className="text-xs text-gray-500 mt-1">
+              Enter the name you'd like to appear under in the group roster.
+            </p>
+          </div>
+          <button onClick={onCancel} className="text-gray-400 hover:text-gray-700">
+            <X size={18} />
+          </button>
+        </div>
+
+        <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
+          Your name
+        </label>
+        <input
+          autoFocus
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) onConfirm(name); }}
+          placeholder="e.g. Jane Doe"
+          className="mt-1 w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400"
+        />
+
+        <div className="mt-4 flex gap-2 justify-end">
+          <button
+            onClick={onCancel}
+            className="px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 rounded-lg"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => onConfirm(name)}
+            disabled={!name.trim()}
+            className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:bg-gray-300 disabled:cursor-not-allowed rounded-lg"
+          >
+            Join group
+          </button>
         </div>
       </div>
     </div>

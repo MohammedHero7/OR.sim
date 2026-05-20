@@ -8,18 +8,13 @@ export default function SignInPanel() {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [inviteName, setInviteName] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [inviteGroupName, setInviteGroupName] = useState<string | null>(null);
 
   useEffect(() => {
-    const { code, name: prefill } = readInviteFromUrl();
+    const { code } = readInviteFromUrl();
     if (code) {
       setInviteCode(code);
-      if (prefill) {
-        setInviteName(prefill);
-        setName(prefill);
-      }
       // Try to fetch the group name (best effort).
       findGroupByInvite(code).then((g) => {
         if (g) setInviteGroupName(g.name);
@@ -67,12 +62,8 @@ export default function SignInPanel() {
             <div className="font-bold text-blue-900">You have been invited to a group</div>
             <div className="text-blue-800">
               {inviteGroupName ? `Group: "${inviteGroupName}"` : `Invite code: ${inviteCode}`}
-              {inviteName && (
-                <>
-                  <br />
-                  Pre-filled name: <span className="font-semibold">{inviteName}</span>
-                </>
-              )}
+              <br />
+              <span className="text-xs text-blue-700">You'll choose your display name after signing in.</span>
             </div>
           </div>
         )}
