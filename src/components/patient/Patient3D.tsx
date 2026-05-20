@@ -27,12 +27,35 @@ function PatientMesh({ skinHex }: { skinHex: string }) {
   const gltf = useLoader(GLTFLoader, PATIENT_MODEL_URL);
   const { set, size } = useThree();
 
-  // Tint any mesh material toward the current skin colour so cyanosis/pallor
-  // changes are visible on the 3D model too.
+  // Tint ONLY the main body/skin mesh material toward the current skin colour.
+  // This avoids altering the color properties of teeth, eyes, and eyebrows.
   useEffect(() => {
     gltf.scene.traverse((obj: any) => {
       if (obj.isMesh && obj.material && 'color' in obj.material) {
-        try { obj.material.color.set(skinHex); } catch { /* not a colour material */ }
+        const meshName = (obj.name || '').toLowerCase();
+        const matName = (obj.material.name || '').toLowerCase();
+
+        // Check if this specific node belongs to internal structures or accessories
+        const isInternalStructure = 
+          meshName.includes('teeth') || 
+          meshName.includes('tongue') || 
+          meshName.includes('eyebrow') || 
+          meshName.includes('eyelash') ||
+          meshName.includes('eye0') ||
+          matName.includes('teeth') ||
+          matName.includes('tongue') ||
+          matName.includes('eyebrow') ||
+          matName.includes('eyelash');
+
+        // Only tint if it's the actual human body skin mesh
+        if (!isInternalStructure) {
+          try { 
+            // Setting a valid hex string directly resolves the white washout issue
+            obj.material.color.set(skinHex); 
+          } catch { 
+            /* not a colour material */ 
+          }
+        }
       }
     });
   }, [gltf, skinHex]);
@@ -85,15 +108,19 @@ export default function Patient3D({ className }: { className?: string }) {
   );
 }
 
-// ─── Skin-colour helper (shared by 3D mesh tint + 2D fallback) ──────────────
+// ─── Skin-colour helper (Generates clean #HEX string for Three.js compatibility) ───
 function skinColor(s: PatientState): string {
   const cyanosis = clamp01(s.cyanosis);
   const pallor = clamp01(s.pallor);
   const flushing = clamp01(s.flushing);
+  
   const r = Math.round(232 - pallor * 60 + flushing * 20 - cyanosis * 60);
   const g = Math.round(196 - pallor * 40 - cyanosis * 30 - flushing * 10);
   const b = Math.round(176 - pallor * 30 + cyanosis * 60 - flushing * 30);
-  return `rgb(${r}, ${g}, ${b})`;
+  
+  // Converts standard RGB numbers cleanly into a fallback #RRGGBB format
+  const toHex = (c: number) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
 function clamp01(n: number): number {
