@@ -264,19 +264,15 @@ export async function deleteCase(id: string, groupId: string): Promise<void> {
 
 // ── invite URL helpers ──────────────────────────────────────────────────────
 
-export function buildInviteUrl(inviteCode: string, name?: string): string {
+export function buildInviteUrl(inviteCode: string): string {
   const url = new URL(window.location.origin + window.location.pathname);
   url.searchParams.set('invite', inviteCode);
-  if (name) url.searchParams.set('name', name);
   return url.toString();
 }
 
-export function readInviteFromUrl(): { code: string | null; name: string | null } {
+export function readInviteFromUrl(): { code: string | null } {
   const params = new URLSearchParams(window.location.search);
-  return {
-    code: params.get('invite'),
-    name: params.get('name'),
-  };
+  return { code: params.get('invite') };
 }
 
 export function clearInviteFromUrl(): void {
