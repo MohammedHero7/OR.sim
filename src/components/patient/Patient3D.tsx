@@ -1,18 +1,15 @@
-/* Patient3D  (v2 — fixed)
+/* Patient3D
  *
- * GLB mesh inventory (Human rig):
- *   base          – body skin
- *   high-poly     – face/head detail skin
- *   eyebrow009    – eyebrows
- *   eyelashes01   – eyelashes
- *   short01       – hair
- *   teeth_base    – teeth  (hidden; jaw is open in Blender rest pose)
- *   tongue01      – tongue (hidden; same reason)
+ * Tries to render a real 3D manikin loaded from /patient/Patient.glb. If the
+ * model isn't available (file missing, fetch error, decode error), falls back
+ * to a 2D SVG silhouette so the UI keeps working.
  *
- * Fixes applied vs v1:
- *  1. teeth_base + tongue01 hidden → no more teeth clipping through face.
- *  2. transparent = false forced on all meshes → no black face-cap artifact.
- *  3. Skin tinting covers 'base' + 'high-poly', not just meshes named 'body'.
+ * To enable the 3D model: open Patient.blend in Blender and export to glTF
+ * (File → Export → glTF 2.0 (.glb)) into public/patient/Patient.glb.
+ *
+ * The skin colour, mouth/airway gear and arrest/spasm overlays are driven by
+ * the live patient state so the avatar communicates clinical status even
+ * before the 3D mesh has loaded.
  */
 
 import { Suspense, useEffect, useState } from 'react';
@@ -25,48 +22,23 @@ import type { PatientState } from '../../types';
 
 const PATIENT_MODEL_URL = '/patient/Patient.glb';
 
-/** Meshes that clip through the face at rest — hidden by default. */
-const HIDDEN_MESH_KEYWORDS = ['teeth', 'tongue'];
-
-/** Skin meshes whose base colour tracks cyanosis/pallor/flushing. */
-const SKIN_MESH_KEYWORDS = ['base', 'high-poly'];
-
 // ─── 3D mesh loader ─────────────────────────────────────────────────────────
 function PatientMesh({ skinHex }: { skinHex: string }) {
   const gltf = useLoader(GLTFLoader, PATIENT_MODEL_URL);
   const { set, size } = useThree();
 
+  // Tint any mesh material toward the current skin colour so cyanosis/pallor
+  // changes are visible on the 3D model too.
   useEffect(() => {
     gltf.scene.traverse((obj: any) => {
-      if (!obj.isMesh) return;
-      const nameLower = (obj.name || '').toLowerCase();
-
-      // Fix 1 – hide teeth / tongue (open-jaw rest pose clips them through face)
-      if (HIDDEN_MESH_KEYWORDS.some((kw) => nameLower.includes(kw))) {
-        obj.visible = false;
-        return;
-      }
-
-      if (obj.material) {
-        // Fix 2 – force OPAQUE so BLEND-mode meshes never depth-sort as black
-        if (obj.material.transparent) {
-          obj.material.transparent = false;
-          obj.material.alphaTest   = 0;
-          obj.material.needsUpdate = true;
-        }
-
-        // Fix 3 – tint skin meshes with the live clinical skin colour
-        if (
-          SKIN_MESH_KEYWORDS.some((kw) => nameLower.includes(kw)) &&
-          'color' in obj.material
-        ) {
-          try { obj.material.color.set(skinHex); } catch { /* not a colour material */ }
-        }
+      if (obj.isMesh && obj.material && 'color' in obj.material) {
+        try { obj.material.color.set(skinHex); } catch { /* not a colour material */ }
       }
     });
   }, [gltf, skinHex]);
 
-  // Use the baked Blender camera as the active Three.js camera.
+  // Use the camera baked into the .glb as the active camera. This is the same
+  // view you set up in Blender — no orbit controls, no user-driven movement.
   useEffect(() => {
     const cam = gltf.cameras?.[0] as PerspectiveCamera | undefined;
     if (!cam) return;
@@ -78,17 +50,20 @@ function PatientMesh({ skinHex }: { skinHex: string }) {
   return <primitive object={gltf.scene} />;
 }
 
-// ─── Top-level component ─────────────────────────────────────────────────────
+// ─── Top-level component ────────────────────────────────────────────────────
 export default function Patient3D({ className }: { className?: string }) {
   const { patientState: s } = useSim();
   const [modelMissing, setModelMissing] = useState(false);
+
   const skinHex = skinColor(s);
 
+  // HEAD request to check the model exists before trying to render the Canvas;
+  // avoids a noisy 404 + suspense error every render when the file isn't there.
   useEffect(() => {
     let cancelled = false;
     fetch(PATIENT_MODEL_URL, { method: 'HEAD' })
       .then((r) => { if (!cancelled && !r.ok) setModelMissing(true); })
-      .catch(()  => { if (!cancelled)          setModelMissing(true); });
+      .catch(() => { if (!cancelled) setModelMissing(true); });
     return () => { cancelled = true; };
   }, []);
 
@@ -110,25 +85,43 @@ export default function Patient3D({ className }: { className?: string }) {
   );
 }
 
-// ─── Skin-colour helper ───────────────────────────────────────────────────────
+// ─── Skin-colour helper (shared by 3D mesh tint + 2D fallback) ──────────────
 function skinColor(s: PatientState): string {
   const cyanosis = clamp01(s.cyanosis);
-  const pallor   = clamp01(s.pallor);
+  const pallor = clamp01(s.pallor);
   const flushing = clamp01(s.flushing);
   const r = Math.round(232 - pallor * 60 + flushing * 20 - cyanosis * 60);
   const g = Math.round(196 - pallor * 40 - cyanosis * 30 - flushing * 10);
   const b = Math.round(176 - pallor * 30 + cyanosis * 60 - flushing * 30);
   return `rgb(${r}, ${g}, ${b})`;
 }
-function clamp01(n: number): number { return Math.max(0, Math.min(1, n)); }
 
-// ─── 2D SVG fallback ─────────────────────────────────────────────────────────
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
+}
+
+// ─── 2D SVG fallback (kept from the previous implementation) ────────────────
 function PatientSVGFallback({
-  className, state: s, skinHex,
-}: { className?: string; state: PatientState; skinHex: string }) {
+  className,
+  state: s,
+  skinHex,
+}: {
+  className?: string;
+  state: PatientState;
+  skinHex: string;
+}) {
   return (
-    <div className={className} style={{ width:'100%', height:'100%', display:'flex',
-      alignItems:'center', justifyContent:'center', padding:12 }}>
+    <div
+      className={className}
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 12,
+      }}
+    >
       <svg viewBox="0 0 160 320" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
         <rect x="6" y="280" width="148" height="14" rx="4" fill="#3b3f47" />
         <rect x="14" y="50" width="132" height="232" rx="14" fill="#1f2937" opacity="0.18" />
@@ -136,40 +129,51 @@ function PatientSVGFallback({
         <ellipse cx="80" cy="60" rx="40" ry="10" fill="#cbd5e1" />
         <circle cx="80" cy="58" r="22" fill={skinHex} stroke="#7a5f4a" strokeWidth="0.5" />
         {s.bis > 70 ? (
-          <><circle cx="72" cy="56" r="2" fill="#222"/><circle cx="88" cy="56" r="2" fill="#222"/></>
+          <>
+            <circle cx="72" cy="56" r="2" fill="#222" />
+            <circle cx="88" cy="56" r="2" fill="#222" />
+          </>
         ) : (
           <>
-            <line x1="69" y1="56" x2="75" y2="56" stroke="#666" strokeWidth="1.4" strokeLinecap="round"/>
-            <line x1="85" y1="56" x2="91" y2="56" stroke="#666" strokeWidth="1.4" strokeLinecap="round"/>
+            <line x1="69" y1="56" x2="75" y2="56" stroke="#666" strokeWidth="1.4" strokeLinecap="round" />
+            <line x1="85" y1="56" x2="91" y2="56" stroke="#666" strokeWidth="1.4" strokeLinecap="round" />
           </>
         )}
         {s.isIntubated ? (
           <>
-            <rect x="76" y="68" width="8" height="20" rx="2" fill="#fef3c7" stroke="#92400e"/>
-            <rect x="76" y="84" width="8" height="6" fill="#fbbf24"/>
+            <rect x="76" y="68" width="8" height="20" rx="2" fill="#fef3c7" stroke="#92400e" />
+            <rect x="76" y="84" width="8" height="6" fill="#fbbf24" />
           </>
         ) : s.isMasked ? (
-          <ellipse cx="80" cy="72" rx="14" ry="8" fill="#dbeafe" stroke="#1e40af" strokeWidth="0.8" opacity="0.9"/>
+          <ellipse cx="80" cy="72" rx="14" ry="8" fill="#dbeafe" stroke="#1e40af" strokeWidth="0.8" opacity="0.9" />
         ) : (
-          <line x1="74" y1="68" x2="86" y2="68" stroke="#7a5f4a" strokeWidth="1.2" strokeLinecap="round"/>
+          <line x1="74" y1="68" x2="86" y2="68" stroke="#7a5f4a" strokeWidth="1.2" strokeLinecap="round" />
         )}
-        <rect x="72" y="78" width="16" height="14" fill={skinHex}/>
-        <path d="M40 92 L120 92 L130 200 L30 200 Z" fill="#bfdbfe" stroke="#1d4ed8" strokeWidth="0.5" opacity="0.85"/>
-        <rect x="20" y="96" width="22" height="100" rx="8" fill={skinHex}/>
-        <rect x="118" y="96" width="22" height="100" rx="8" fill={skinHex}/>
-        <circle cx="31" cy="200" r="9" fill={skinHex}/>
-        <circle cx="129" cy="200" r="9" fill={skinHex}/>
-        <rect x="32" y="200" width="96" height="80" rx="6" fill="#cbd5e1"/>
-        <ellipse cx="60" cy="284" rx="9" ry="5" fill={skinHex}/>
-        <ellipse cx="100" cy="284" rx="9" ry="5" fill={skinHex}/>
-        {s.isArrested    && <text x="80" y="160" fontSize="14" textAnchor="middle" fill="#dc2626" fontWeight="bold">ARREST</text>}
-        {s.fasciculations && <text x="80" y="180" fontSize="9"  textAnchor="middle" fill="#ea580c">fasciculations</text>}
-        {s.isBronchospasm && <text x="80" y="120" fontSize="9"  textAnchor="middle" fill="#b91c1c">↑PIP</text>}
-        {s.isLaryngospasm && <text x="80" y="86"  fontSize="9"  textAnchor="middle" fill="#b91c1c">laryngospasm</text>}
+        <rect x="72" y="78" width="16" height="14" fill={skinHex} />
+        <path d="M40 92 L120 92 L130 200 L30 200 Z" fill="#bfdbfe" stroke="#1d4ed8" strokeWidth="0.5" opacity="0.85" />
+        <rect x="20" y="96" width="22" height="100" rx="8" fill={skinHex} />
+        <rect x="118" y="96" width="22" height="100" rx="8" fill={skinHex} />
+        <circle cx="31" cy="200" r="9" fill={skinHex} />
+        <circle cx="129" cy="200" r="9" fill={skinHex} />
+        <rect x="32" y="200" width="96" height="80" rx="6" fill="#cbd5e1" />
+        <ellipse cx="60" cy="284" rx="9" ry="5" fill={skinHex} />
+        <ellipse cx="100" cy="284" rx="9" ry="5" fill={skinHex} />
+        {s.isArrested && (
+          <text x="80" y="160" fontSize="14" textAnchor="middle" fill="#dc2626" fontWeight="bold">ARREST</text>
+        )}
+        {s.fasciculations && (
+          <text x="80" y="180" fontSize="9" textAnchor="middle" fill="#ea580c">fasciculations</text>
+        )}
+        {s.isBronchospasm && (
+          <text x="80" y="120" fontSize="9" textAnchor="middle" fill="#b91c1c">↑PIP</text>
+        )}
+        {s.isLaryngospasm && (
+          <text x="80" y="86" fontSize="9" textAnchor="middle" fill="#b91c1c">laryngospasm</text>
+        )}
         {s.sweating && (
           <>
-            <circle cx="68" cy="48" r="1.5" fill="#60a5fa" opacity="0.8"/>
-            <circle cx="92" cy="50" r="1.5" fill="#60a5fa" opacity="0.8"/>
+            <circle cx="68" cy="48" r="1.5" fill="#60a5fa" opacity="0.8" />
+            <circle cx="92" cy="50" r="1.5" fill="#60a5fa" opacity="0.8" />
           </>
         )}
       </svg>
