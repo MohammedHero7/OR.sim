@@ -27,12 +27,22 @@ function PatientMesh({ skinHex }: { skinHex: string }) {
   const gltf = useLoader(GLTFLoader, PATIENT_MODEL_URL);
   const { set, size } = useThree();
 
-  // Tint any mesh material toward the current skin colour so cyanosis/pallor
-  // changes are visible on the 3D model too.
+  // Tint ONLY the main body mesh material toward the current skin colour so 
+  // cyanosis/pallor changes are visible, while keeping teeth and eyes intact.
   useEffect(() => {
     gltf.scene.traverse((obj: any) => {
-      if (obj.isMesh && obj.material && 'color' in obj.material) {
-        try { obj.material.color.set(skinHex); } catch { /* not a colour material */ }
+      if (
+        obj.isMesh && 
+        obj.name && 
+        obj.name.toLowerCase().includes('body') && 
+        obj.material && 
+        'color' in obj.material
+      ) {
+        try { 
+          obj.material.color.set(skinHex); 
+        } catch { 
+          /* not a colour material */ 
+        }
       }
     });
   }, [gltf, skinHex]);
