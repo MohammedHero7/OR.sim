@@ -16,7 +16,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { Canvas, useLoader, useThree } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { PerspectiveCamera } from 'three';
+import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 
@@ -27,45 +27,43 @@ function PatientMesh({ skinHex }: { skinHex: string }) {
   const gltf = useLoader(GLTFLoader, PATIENT_MODEL_URL);
   const { set, size } = useThree();
 
-  // Tint ONLY the main body/skin mesh material toward the current skin colour.
-  // This avoids altering the color properties of teeth, eyes, and eyebrows.
+  // Tint ONLY the main body mesh material toward the current skin colour so 
+  // cyanosis/pallor changes are visible, while keeping teeth and eyes intact.
   useEffect(() => {
     gltf.scene.traverse((obj: any) => {
-      if (obj.isMesh && obj.material && 'color' in obj.material) {
-        const meshName = (obj.name || '').toLowerCase();
-        const matName = (obj.material.name || '').toLowerCase();
-
-        // Check if this specific node belongs to internal structures or accessories
-        const isInternalStructure = 
-          meshName.includes('teeth') || 
-          meshName.includes('tongue') || 
-          meshName.includes('eyebrow') || 
-          meshName.includes('eyelash') ||
-          meshName.includes('eye0') ||
-          matName.includes('teeth') ||
-          matName.includes('tongue') ||
-          matName.includes('eyebrow') ||
-          matName.includes('eyelash');
-
-        // Only tint if it's the actual human body skin mesh
-        if (!isInternalStructure) {
-          try { 
-            // Setting a valid hex string directly resolves the white washout issue
-            obj.material.color.set(skinHex); 
-          } catch { 
-            /* not a colour material */ 
-          }
+      if (
+        obj.isMesh && 
+        obj.name && 
+        obj.name.toLowerCase().includes('body') && 
+        obj.material && 
+        'color' in obj.material
+      ) {
+        try { 
+          obj.material.color.set(skinHex); 
+        } catch { 
+          /* not a colour material */ 
         }
       }
     });
   }, [gltf, skinHex]);
 
-  // Use the camera baked into the .glb as the active camera. This is the same
-  // view you set up in Blender — no orbit controls, no user-driven movement.
+  // Auto-frame the model: compute bounding box and place a camera that fits
+  // the upper body nicely in view, regardless of the model's exported scale.
   useEffect(() => {
-    const cam = gltf.cameras?.[0] as PerspectiveCamera | undefined;
-    if (!cam) return;
-    cam.aspect = size.width / Math.max(size.height, 1);
+    const box = new Box3().setFromObject(gltf.scene);
+    const center = box.getCenter(new Vector3());
+    const sizeVec = box.getSize(new Vector3());
+    const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
+
+    const aspect = size.width / Math.max(size.height, 1);
+    const cam = new PerspectiveCamera(35, aspect, 0.01, maxDim * 100);
+
+    // Aim at upper chest / head area (top third of the model)
+    const target = new Vector3(center.x, box.max.y - sizeVec.y * 0.2, center.z);
+    // Distance sized so the model fills most of the frame
+    const distance = maxDim * 1.1;
+    cam.position.set(target.x, target.y, target.z + distance);
+    cam.lookAt(target);
     cam.updateProjectionMatrix();
     set({ camera: cam });
   }, [gltf, set, size.width, size.height]);
@@ -108,19 +106,15 @@ export default function Patient3D({ className }: { className?: string }) {
   );
 }
 
-// ─── Skin-colour helper (Generates clean #HEX string for Three.js compatibility) ───
+// ─── Skin-colour helper (shared by 3D mesh tint + 2D fallback) ──────────────
 function skinColor(s: PatientState): string {
   const cyanosis = clamp01(s.cyanosis);
   const pallor = clamp01(s.pallor);
   const flushing = clamp01(s.flushing);
-  
   const r = Math.round(232 - pallor * 60 + flushing * 20 - cyanosis * 60);
   const g = Math.round(196 - pallor * 40 - cyanosis * 30 - flushing * 10);
   const b = Math.round(176 - pallor * 30 + cyanosis * 60 - flushing * 30);
-  
-  // Converts standard RGB numbers cleanly into a fallback #RRGGBB format
-  const toHex = (c: number) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, '0');
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  return `rgb(${r}, ${g}, ${b})`;
 }
 
 function clamp01(n: number): number {
