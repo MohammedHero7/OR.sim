@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import { CustomScenario, PatientInfo, SuccessCriterion, ScenarioCategory, ScriptedEvent } from '../../types';
 import { saveCustomScenario } from '../../lib/customScenarios';
@@ -29,7 +29,7 @@ export default function ScenarioBuilder({ groupId, userId, onSave, onClose }: Sc
     procedure: 'General Surgery',
   });
   const [events, setEvents] = useState<ScriptedEvent[]>([]);
-  const [successCriteria, setSuccessCriteria] = useState<SuccessCriterion>({
+  const [successCriteria] = useState<SuccessCriterion>({
     type: 'all_of',
     children: [],
   });

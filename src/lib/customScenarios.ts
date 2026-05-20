@@ -1,9 +1,8 @@
-import { collection, getDocs, setDoc, deleteDoc, doc, writeBatch } from 'firebase/firestore';
+import { collection, getDocs, setDoc, deleteDoc, doc } from 'firebase/firestore';
 import { db } from './firebase';
 import {
   CustomScenario,
   Scenario,
-  ScenarioScore,
   SuccessCriterion,
   ActionLog,
   PatientState,
@@ -71,10 +70,6 @@ export async function saveCustomScenario(scenario: CustomScenario): Promise<void
 
 export async function deleteCustomScenario(scenarioId: string, groupId?: string): Promise<void> {
   try {
-    const path = groupId
-      ? ['groups', groupId, 'customScenarios', scenarioId]
-      : ['users', '', 'customScenarios', scenarioId];
-
     const docRef = groupId
       ? doc(db, 'groups', groupId, 'customScenarios', scenarioId)
       : doc(db, 'users', '', 'customScenarios', scenarioId);

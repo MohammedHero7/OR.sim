@@ -43,7 +43,7 @@ export default function ScenarioBuilderTimeline({
       case 'timed_state_change':
         return `Change @ ${evt.atSeconds}s`;
       default:
-        return `Event @ ${evt.atSeconds}s`;
+        return 'Event';
     }
   };
 

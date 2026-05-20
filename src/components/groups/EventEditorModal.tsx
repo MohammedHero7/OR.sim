@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import { ScriptedEvent, ScriptedMedicationEvent, ScriptedAirwayEvent, ScriptedTriggerEvent, ScriptedTimedStateChange } from '../../types';
 import { MEDICATIONS } from '../../data/pharmacology';
@@ -16,11 +16,29 @@ export default function EventEditorModal({ event, onSave, onClose }: EventEditor
   if (!event) return null;
 
   const handleSave = () => {
-    const updated: ScriptedEvent = {
-      ...event,
-      atSeconds,
-      type,
-    };
+    // If the type was changed, replace the shape with a fresh default of the
+    // new kind so we never produce a malformed discriminated-union value
+    // (e.g. medication event still carrying medId after switching to airway).
+    let updated: ScriptedEvent;
+    if (type === event.type) {
+      updated = { ...event, atSeconds } as ScriptedEvent;
+    } else {
+      const base = { id: event.id, atSeconds };
+      switch (type) {
+        case 'medication':
+          updated = { ...base, type, medId: '', dose: 0, speed: 'slow' } as ScriptedMedicationEvent;
+          break;
+        case 'airway':
+          updated = { ...base, type, action: '' } as ScriptedAirwayEvent;
+          break;
+        case 'trigger':
+          updated = { ...base, type, conditionVital: 'spo2', conditionOperator: '<', conditionValue: 0, oneShot: true, statePatch: {} } as ScriptedTriggerEvent;
+          break;
+        case 'timed_state_change':
+          updated = { ...base, type, statePatch: {} } as ScriptedTimedStateChange;
+          break;
+      }
+    }
     onSave(updated);
     onClose();
   };
@@ -209,7 +227,7 @@ function TriggerEditor({ event, onUpdate }: { event: ScriptedTriggerEvent; onUpd
           <label className="block text-sm font-semibold text-gray-700 mb-2">Value</label>
           <input
             type="number"
-            value={event.conditionValue}
+            value={typeof event.conditionValue === 'boolean' ? (event.conditionValue ? 1 : 0) : event.conditionValue}
             onChange={(e) => onUpdate({ ...event, conditionValue: isNaN(parseFloat(e.target.value)) ? 0 : parseFloat(e.target.value) })}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
           />

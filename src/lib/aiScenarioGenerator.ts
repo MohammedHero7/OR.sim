@@ -1,12 +1,6 @@
 import { CustomScenario, ScriptedEvent, PatientState } from '../types';
-import { v4 as uuidv4 } from 'uuid';
 
-interface AIScenarioRequest {
-  title: string;
-  description: string;
-  difficulty: 'beginner' | 'intermediate' | 'advanced';
-  category: 'airway' | 'cardiovascular' | 'metabolic' | 'neuro' | 'routine';
-}
+const uuidv4 = () => crypto.randomUUID();
 
 export async function generateScenarioWithAI(
   userPrompt: string,

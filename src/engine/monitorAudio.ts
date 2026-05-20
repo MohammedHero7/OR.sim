@@ -11,7 +11,6 @@
 
 class MonitorAudio {
   private ctx: AudioContext | null = null;
-  private lastBeepTime: number = 0;
   private alarmInterval: ReturnType<typeof setInterval> | null = null;
   private currentAlarmPriority: 'none' | 'low' | 'medium' | 'high' = 'none';
 

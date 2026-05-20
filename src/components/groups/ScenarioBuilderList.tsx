@@ -56,7 +56,7 @@ export default function ScenarioBuilderList({
     setDraggedId(null);
   };
 
-  const handleDragOver = (e: React.DragEvent, targetId: string) => {
+  const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer!.dropEffect = 'move';
   };
@@ -114,13 +114,13 @@ export default function ScenarioBuilderList({
           </div>
         ) : (
           <div className="divide-y divide-gray-200">
-            {sorted.map((evt, idx) => (
+            {sorted.map((evt) => (
               <div
                 key={evt.id}
                 draggable
                 onDragStart={(e) => handleDragStart(e, evt.id)}
                 onDragEnd={handleDragEnd}
-                onDragOver={(e) => handleDragOver(e, evt.id)}
+                onDragOver={(e) => handleDragOver(e)}
                 onDrop={(e) => handleDrop(e, evt.id)}
                 className={`grid grid-cols-12 gap-2 px-4 py-3 items-center bg-white hover:bg-gray-50 transition-colors ${
                   draggedId === evt.id ? 'opacity-50' : ''

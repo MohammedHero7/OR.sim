@@ -104,16 +104,39 @@ const defaultState: PatientState = {
   isAutoregulationBroken: false,
 };
 
-function evalOp(left: any, op: string, right: any): boolean {
+function evalOp(left: number, op: string, right: number): boolean {
   switch (op) {
     case '<': return left < right;
     case '<=': return left <= right;
     case '>': return left > right;
     case '>=': return left >= right;
     case '==': return left === right;
+    case '!=': return left !== right;
     default: return false;
   }
 }
+
+const INHALATION_AGENT_KEY: Record<'sevoflurane' | 'isoflurane' | 'desflurane' | 'n2o',
+  'etSevoflurane' | 'etIsoflurane' | 'etDesflurane' | 'etN2O'> = {
+  sevoflurane: 'etSevoflurane',
+  isoflurane: 'etIsoflurane',
+  desflurane: 'etDesflurane',
+  n2o: 'etN2O',
+};
+
+const INHALATION_AGENT_MAX: Record<'sevoflurane' | 'isoflurane' | 'desflurane' | 'n2o', number> = {
+  sevoflurane: 8,
+  isoflurane: 5,
+  desflurane: 12,
+  n2o: 70,
+};
+
+const INHALATION_AGENT_LABEL: Record<'sevoflurane' | 'isoflurane' | 'desflurane' | 'n2o', string> = {
+  sevoflurane: 'Sevoflurane',
+  isoflurane: 'Isoflurane',
+  desflurane: 'Desflurane',
+  n2o: 'N2O',
+};
 
 const SimContext = createContext<SimContextValue | null>(null);
 
@@ -175,6 +198,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   }, [patientState, alarmLimits, isRunning]);
 
   // ---- Pulse Beeper ---------------------------------------------------------
+  // The interval is keyed only on HR / lifecycle state — SpO2 is read live from
+  // a ref so frequent SpO2 changes don't tear down and rebuild the interval.
+  const spo2Ref = useRef(patientState.spo2);
+  spo2Ref.current = patientState.spo2;
+
   useEffect(() => {
     if (!isRunning || patientState.status === 'dead' || patientState.isArrested) return;
 
@@ -183,11 +211,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
 
     const intervalMs = (60 / hr) * 1000;
     const interval = setInterval(() => {
-      monitorAudio.playPulse(patientState.spo2);
+      monitorAudio.playPulse(spo2Ref.current);
     }, intervalMs);
 
     return () => clearInterval(interval);
-  }, [patientState.hr, patientState.spo2, patientState.status, patientState.isArrested, isRunning]);
+  }, [patientState.hr, patientState.status, patientState.isArrested, isRunning]);
 
   // ---- Multi-user (Socket.IO) state -----------------------------------------
   // The first client in a room becomes the "host" — they run the physiology
@@ -482,7 +510,14 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
           onset = 1;
           break;
         case 'cpr':
-          patch = { spo2: Math.min(currentState.spo2 + 5, 70), etco2: 18, bpSys: 60, bpDia: 30 };
+          // CPR yields ~25–30% of normal CO. Cap perfusion-derived SpO2 at 70
+          // only if patient was already hypoxic; never *lower* an already-OK SpO2.
+          patch = {
+            spo2: Math.max(currentState.spo2, Math.min(currentState.spo2 + 5, 70)),
+            etco2: 18,
+            bpSys: 60,
+            bpDia: 30,
+          };
           onset = 2;
           break;
         case 'defibrillate':
@@ -608,14 +643,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         try { getSocket().emit('action', { kind: 'setInhalationAgent', agent, percent }); } catch { /* offline */ }
         return;
       }
-      const key = agent === 'sevoflurane' ? 'etSevoflurane'
-        : agent === 'isoflurane' ? 'etIsoflurane'
-        : agent === 'desflurane' ? 'etDesflurane'
-        : 'etN2O';
-      const max = agent === 'n2o' ? 70 : agent === 'desflurane' ? 12 : agent === 'isoflurane' ? 5 : 8;
+      const key = INHALATION_AGENT_KEY[agent];
+      const max = INHALATION_AGENT_MAX[agent];
       const clamped = Math.max(0, Math.min(max, percent));
       setPatientState((prev) => ({ ...prev, [key]: clamped }));
-      addLog('ventilator', `${agent[0].toUpperCase() + agent.slice(1)} dialed to ${clamped}%`);
+      addLog('ventilator', `${INHALATION_AGENT_LABEL[agent]} dialed to ${clamped}%`);
     },
     [addLog]
   );
@@ -700,8 +732,10 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     for (const evt of scripted.filter(e => e.type === 'trigger')) {
       const te = evt as ScriptedTriggerEvent;
       if (te.oneShot && firedEventsRef.current.has(te.id)) continue;
-      const val = (patientState as any)[te.conditionVital];
-      const met = evalOp(val, te.conditionOperator, te.conditionValue);
+      const rawVal = (patientState as unknown as Record<string, unknown>)[te.conditionVital];
+      const val = typeof rawVal === 'boolean' ? (rawVal ? 1 : 0) : Number(rawVal);
+      const cmp = typeof te.conditionValue === 'boolean' ? (te.conditionValue ? 1 : 0) : Number(te.conditionValue);
+      const met = Number.isFinite(val) && evalOp(val, te.conditionOperator, cmp);
       if (met) {
         setPatientState(s => applyMedicationEffect(s, te.statePatch));
         addLog('system', `Trigger: ${te.conditionVital} ${te.conditionOperator} ${te.conditionValue}`);
@@ -769,7 +803,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       setSelectedScenario(null);
     };
 
-    const onPresence = (p: { count: number; joined?: string; left?: string }) => {
+    const onPresence = (p: { count: number }) => {
       setPeerCount(p.count);
     };
 
@@ -814,7 +848,8 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       settings?: Partial<Pick<PatientState,
         'ventMode' | 'ventRR' | 'ventTV' | 'ventPinsp' | 'ventPEEP' | 'ventIE'>>;
       agent?: 'sevoflurane' | 'isoflurane' | 'desflurane' | 'n2o';
-      percent?: number; }) => {
+      percent?: number;
+      limits?: Partial<AlarmLimits>; }) => {
       switch (payload.kind) {
         case 'administerMedication':
           if (payload.medId && payload.speed) administerMedication(payload.medId, payload.speed, payload.dose);

@@ -220,17 +220,6 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
     };
   }
 
-  const gradeScore = (score: number): { letter: string; color: string } => {
-    if (score >= 90) return { letter: 'A+', color: 'text-green-600' };
-    if (score >= 80) return { letter: 'A', color: 'text-green-500' };
-    if (score >= 70) return { letter: 'B', color: 'text-blue-600' };
-    if (score >= 60) return { letter: 'C', color: 'text-yellow-600' };
-    if (score >= 50) return { letter: 'D', color: 'text-orange-600' };
-    return { letter: 'F', color: 'text-red-600' };
-  };
-
-  const grade = gradeScore(stats.efficiency);
-
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-2xl max-w-lg w-full mx-4 shadow-2xl">

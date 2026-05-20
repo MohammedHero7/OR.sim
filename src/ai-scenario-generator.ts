@@ -38,4 +38,3 @@ export async function generateScenario(userRequest: string): Promise<ScenarioDet
     return null;
   }
 }
-```No response

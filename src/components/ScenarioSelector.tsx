@@ -38,7 +38,7 @@ export default function ScenarioSelector() {
   const [selectedCategory, setSelectedCategory] = useState<ScenarioCategory | 'all'>('all');
   const [scores, setScores] = useState<ScenarioScore[]>([]);
   const [customScenarios, setCustomScenarios] = useState<CustomScenario[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   // Fetch scores and custom scenarios from Firebase
   useEffect(() => {

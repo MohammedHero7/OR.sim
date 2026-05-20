@@ -31,7 +31,6 @@ import {
   joinGroup,
   readInviteFromUrl,
   clearInviteFromUrl,
-  updateMemberPermission,
 } from '../../lib/groups';
 import { SCENARIOS } from '../../data/scenarios';
 import { REGIONAL_TECHNIQUES } from '../../data/regional';
@@ -39,7 +38,7 @@ import { useSim } from '../../context/SimulationContext';
 import ScenarioBuilder from './ScenarioBuilder';
 import CaseAttemptsModal from './CaseAttemptsModal';
 import AIScenarioGenerator from './AIScenarioGenerator';
-import { listGroupScenarios, customScenarioToRuntime } from '../../lib/customScenarios';
+import { listGroupScenarios } from '../../lib/customScenarios';
 
 export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () => void }) {
   const { user } = useAuth();

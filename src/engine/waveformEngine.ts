@@ -22,7 +22,7 @@ const PQRST = [
 
 export function generateECG(theta: number, state: PatientState): number {
   if (state.rhythm === 'asystole' || state.isArrested) return (Math.random() - 0.5) * 0.02;
-  if (state.rhythm === 'vf') return 0.3 * (Math.sin(theta * 4) + Math.sin(theta * 7.1)) + (Math.random() - 0.5) * 0.1;
+  if (state.rhythm === 'vfib') return 0.3 * (Math.sin(theta * 4) + Math.sin(theta * 7.1)) + (Math.random() - 0.5) * 0.1;
   
   if (state.rhythm === 'vt') {
     const d = (theta) % (2 * Math.PI);
