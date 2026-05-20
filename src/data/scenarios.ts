@@ -482,8 +482,7 @@ export const SCENARIOS: Scenario[] = [
     hints: ['Vasopressors (Norepinephrine)', 'Fluid bolus', 'Antibiotics', 'Source control'],
     patientInfo: { name: 'Arthur Reed', age: 72, weight: 78, height: 175, asa: 3, allergies: ['Penicillin'], procedure: 'Exploratory Laparotomy' },
   },
-];
-{
+  {
     id: 'pheo_crisis',
     name: 'Phaeochromocytoma Hypertensive Crisis',
     category: 'cardiovascular',
