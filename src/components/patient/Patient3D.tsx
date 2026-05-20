@@ -16,7 +16,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { Canvas, useLoader, useThree } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Box3, PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 
@@ -47,23 +47,12 @@ function PatientMesh({ skinHex }: { skinHex: string }) {
     });
   }, [gltf, skinHex]);
 
-  // Auto-frame the model: compute bounding box and place a camera that fits
-  // the upper body nicely in view, regardless of the model's exported scale.
+  // Use the camera baked into the .glb as the active camera. This is the same
+  // view you set up in Blender — no orbit controls, no user-driven movement.
   useEffect(() => {
-    const box = new Box3().setFromObject(gltf.scene);
-    const center = box.getCenter(new Vector3());
-    const sizeVec = box.getSize(new Vector3());
-    const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
-
-    const aspect = size.width / Math.max(size.height, 1);
-    const cam = new PerspectiveCamera(35, aspect, 0.01, maxDim * 100);
-
-    // Aim at upper chest / head area (top third of the model)
-    const target = new Vector3(center.x, box.max.y - sizeVec.y * 0.2, center.z);
-    // Distance sized so the model fills most of the frame
-    const distance = maxDim * 1.1;
-    cam.position.set(target.x, target.y, target.z + distance);
-    cam.lookAt(target);
+    const cam = gltf.cameras?.[0] as PerspectiveCamera | undefined;
+    if (!cam) return;
+    cam.aspect = size.width / Math.max(size.height, 1);
     cam.updateProjectionMatrix();
     set({ camera: cam });
   }, [gltf, set, size.width, size.height]);
