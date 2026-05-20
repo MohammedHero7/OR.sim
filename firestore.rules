@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 3. Entity Validators
+    function isValidGroup(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.inviteCode is string && data.inviteCode.size() == 8
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.ownerName is string && data.ownerName.size() <= 100
+        && data.createdAt is string; // Validated against request.time in the operation
+    }
+
+    function isValidMember(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.groupId is string && data.groupId.size() <= 128
+        && (data.userId == null || (data.userId is string && data.userId == request.auth.uid))
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100
+        && data.role in ['owner', 'student']
+        && data.joinedAt is string;
+    }
+
+    function isValidCase(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.groupId is string && data.groupId.size() <= 128
+        && data.scenarioId is string && data.scenarioId.size() <= 128
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && (data.regionalTechniqueId == null || data.regionalTechniqueId is string)
+        && data.notes is string && data.notes.size() <= 5000
+        && data.createdAt is string;
+    }
+
+    // 4. Access Control Helpers
+    function isGroupMember(groupId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+    }
+    
+    // Guest joining helper - allows reading a group IF they have the correct invite code
+    function canAccessWithInvite(groupId, code) {
+      return get(/databases/$(database)/documents/groups/$(groupId)).data.inviteCode == code;
+    }
+
+    // 5. Collection Matches
+    match /groups/{groupId} {
+      allow get: if isSignedIn() || canAccessWithInvite(groupId, request.query.inviteCode);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      
+      allow create: if isSignedIn() 
+                    && isValidGroup(incoming())
+                    && incoming().id == groupId
+                    && incoming().ownerId == request.auth.uid;
+
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow list: if isGroupMember(groupId);
+        allow get: if isGroupMember(groupId) || (isSignedIn() && memberId == request.auth.uid);
+        
+        allow create: if (isSignedIn() && isValidMember(incoming()) && incoming().id == memberId)
+                      || (isValidMember(incoming()) && incoming().role == 'student'); // Allow guests to join
+        
+        allow delete: if isSignedIn() && (memberId == request.auth.uid || get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid);
+      }
+
+      match /cases/{caseId} {
+        allow read: if isGroupMember(groupId);
+        allow create: if isGroupMember(groupId) && isValidCase(incoming()) && incoming().id == caseId;
+        allow update: if isGroupMember(groupId) && isValidCase(incoming());
+        allow delete: if isGroupMember(groupId) && get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /editor_overrides/{overrideId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    match /editor_dynamic_elements/{elementId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    match /sim_action_logs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+    }
+  }
+}
