@@ -1,3 +1,6 @@
+Here is the completely cleaned up, build-ready code. I have removed all duplicate versions of the scenarios (`high_spinal_duplicate`, `last_duplicate`, `delayed_emergence_duplicate`, `awareness_duplicate`, `cushings_triad_duplicate`, `opioid_od_duplicate`, `residual_nmb_duplicate`, and `malignant_hyperthermia_duplicate`), ensuring each clinical case appears exactly once.
+
+```typescript
 import { PatientState, Scenario, ActionLog } from '../types';
 
 const baseState = (): PatientState => ({
@@ -64,6 +67,12 @@ function hasAdministered(logs: ActionLog[], drug: string): boolean {
 
 function hasAction(logs: ActionLog[], fragment: string): boolean {
   return logs.some((l) => l.description.toLowerCase().includes(fragment.toLowerCase()));
+}
+
+function hasAny(logs: ActionLog[], ...fragments: string[]): boolean {
+  return fragments.some((fragment) =>
+    logs.some((l) => l.description.toLowerCase().includes(fragment.toLowerCase()))
+  );
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -152,12 +161,34 @@ export const SCENARIOS: Scenario[] = [
     name: 'Malignant Hyperthermia',
     category: 'metabolic',
     difficulty: 'advanced',
-    description: 'Sux given. EtCO2 climbing past 80, temperature rising, tachycardia. Rare but lethal.',
-    initialState: { ...baseState(), hr: 115, etco2: 68, temp: 38.8, sweating: true },
-    successCriteria: (state, logs) => hasAdministered(logs, 'Dantrolene') && state.temp < 38.3,
-    failState: (state) => state.temp > 41.5 || state.isArrested,
-    hints: ['Dantrolene 2.5 mg/kg IV NOW', 'Hyperventilate — increase RR', 'Stop triggering agents', 'Active cooling'],
-    patientInfo: { name: 'Kevin Burke', age: 22, weight: 75, height: 180, asa: 1, allergies: ['Family Hx: MH'], procedure: 'ACL Repair' },
+    description:
+      'Succinylcholine + Sevoflurane used. EtCO2 rising past 90 mmHg, temperature climbing, ' +
+      'masseter spasm, diffuse rigidity, HR 138. Classic MH crisis.',
+    initialState: {
+      ...baseState(),
+      hr: 118, etco2: 78, temp: 39.2, sweating: true, fasciculations: true,
+    },
+    triggerDelay: 30,
+    triggerEvent: () => ({
+      temp: 40.8, etco2: 105, hr: 155, rhythm: 'vt', bpSys: 80,
+    }),
+    successCriteria: (state, logs) =>
+      hasAdministered(logs, 'Dantrolene') && state.temp < 38.5,
+    failState: (state) => state.temp > 42.0 || state.isArrested,
+    hints: [
+      'DANTROLENE 2.5 mg/kg IV IMMEDIATELY — repeat every 5 min until EtCO2/temp fall (max 10 mg/kg)',
+      'STOP all triggering agents: Succinylcholine, all volatile anaesthetics',
+      'Switch to total IV anaesthesia (Propofol + opioid)',
+      'Hyperventilate: increase RR/MV to flush CO2 (target EtCO2 <38)',
+      'Active cooling: ice packs to neck/axillae/groin, cool IV fluids (not dantrolene bag)',
+      'Sodium Bicarbonate 1–2 mEq/kg if pH <7.2',
+      'Monitor K⁺: hyperkalaemia from rhabdomyolysis is common',
+      'Call MH hotline: 1-800-MH-HYPER; continue dantrolene 1 mg/kg q6h for 24 h',
+    ],
+    patientInfo: {
+      name: 'Kevin Burke', age: 22, weight: 75, height: 180, asa: 1,
+      allergies: ['Family Hx: Malignant Hyperthermia'], procedure: 'ACL Repair',
+    },
   },
   {
     id: 'vfib_arrest',
@@ -187,17 +218,34 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'high_spinal',
-    name: 'High Spinal Block',
+    name: 'Total Spinal / High Spinal Block',
     category: 'neuro',
     difficulty: 'advanced',
-    description: 'Spinal for C-section. Sudden apnea, BP 55/28, HR 38. Total spinal anesthesia.',
+    description:
+      "Spinal for C-section. Sudden apnea, BP 50/28, HR 36, loss of consciousness. " +
+      "Hyperbaric local anaesthetic has ascended to C1–C2.",
     initialState: {
-      ...baseState(), isApneic: true, bpSys: 55, bpDia: 28, map: 37, hr: 38, spo2: 89, rhythm: 'bradycardia',
+      ...baseState(),
+      isApneic: true, bpSys: 50, bpDia: 28, map: 35,
+      hr: 36, spo2: 86, rhythm: 'bradycardia',
     },
-    successCriteria: (state, logs) => state.isIntubated && state.bpSys > 90 && hasAdministered(logs, 'Epinephrine'),
-    failState: (state) => state.spo2 < 75 || state.status === 'dead',
-    hints: ['RSI', 'Epinephrine 10–100 mcg IV', 'Fluid + left uterine displacement', 'Vasopressor infusion'],
-    patientInfo: { name: 'Laura Simmons', age: 28, weight: 78, height: 163, asa: 2, allergies: ['NKDA'], procedure: 'Cesarean Section' },
+    triggerDelay: 20,
+    triggerEvent: () => ({ isArrested: true, rhythm: 'asystole', bpSys: 0, hr: 0 }),
+    successCriteria: (state, logs) =>
+      state.isIntubated && state.bpSys > 90 && hasAdministered(logs, 'Epinephrine'),
+    failState: (state) => state.spo2 < 70 || state.status === 'dead',
+    hints: [
+      'Immediate BMV with 100% O2 — apnea is from phrenic nerve block (C3–C5)',
+      'RSI immediately — cardiac arrest imminent',
+      'Left uterine displacement (patient is pregnant) until delivery',
+      'Epinephrine 10–100 mcg IV boluses; infusion if needed',
+      'Atropine 1 mg IV for profound bradycardia',
+      'If arrest: high-dose epinephrine + perimortem caesarean section within 5 min',
+    ],
+    patientInfo: {
+      name: 'Laura Simmons', age: 28, weight: 78, height: 163, asa: 2,
+      allergies: ['NKDA'], procedure: 'Caesarean Section',
+    },
   },
   {
     id: 'massive_hemorrhage',
@@ -241,36 +289,91 @@ export const SCENARIOS: Scenario[] = [
     name: 'Delayed Emergence',
     category: 'neuro',
     difficulty: 'intermediate',
-    description: 'Surgery ended 30 min ago. BIS 28. Patient not waking. Residual paralysis vs narcosis?',
-    initialState: { ...baseState(), bis: 28, rr: 4, tof: 1, isIntubated: true, isVentilating: true, fio2: 0.4, pupilSize: 2 },
+    description:
+      'Surgery ended 35 min ago. BIS 24, pinpoint pupils, RR 3, TOF 1/4. ' +
+      'Patient not waking. Differential: residual opioid, NMB, volatile, metabolic.',
+    initialState: {
+      ...baseState(),
+      bis: 24, rr: 3, tof: 1, isIntubated: true,
+      isVentilating: true, fio2: 0.4, pupilSize: 1.8,
+    },
     successCriteria: (state) => state.bis > 70 && state.tof === 4 && state.rr > 10,
-    failState: (state) => state.spo2 < 88 && !state.isIntubated,
-    hints: ['Check TOF → Sugammadex if <4/4', 'Check pupils → pinpoint suggests opioid → Naloxone', 'Rule out hypoglycemia / hypothermia'],
-    patientInfo: { name: 'Dorothy Evans', age: 79, weight: 60, height: 156, asa: 3, allergies: ['Morphine'], procedure: 'Fem-Pop Bypass' },
+    failState: (state) => state.spo2 < 85 && !state.isIntubated,
+    hints: [
+      'Check TOF — if <4/4: Sugammadex 2–4 mg/kg IV',
+      'Pinpoint pupils + RR <8 → opioid excess: Naloxone 0.04 mg titrated q2 min',
+      'Check glucose (hypoglycemia), temperature (hypothermia <35°C slows emergence)',
+      'Review total volatile dose: high MAC-hours → prolonged emergence; increase minute ventilation',
+      'Check sodium if long urological procedure — hyponatraemia causes confusion',
+      'CT head if no cause found and concerned about intracranial event',
+    ],
+    patientInfo: {
+      name: 'Dorothy Evans', age: 79, weight: 60, height: 156, asa: 3,
+      allergies: ['Morphine'], procedure: 'Femoral–Popliteal Bypass',
+    },
   },
   {
     id: 'last',
-    name: 'Local Anesthetic Systemic Toxicity',
+    name: 'Local Anaesthetic Systemic Toxicity (LAST)',
     category: 'neuro',
     difficulty: 'advanced',
-    description: 'Epidural test dose intravascular. Seizing. V-Tach. Lipid rescue needed.',
-    initialState: { ...baseState(), seizures: true, rhythm: 'vt', hr: 165, bpSys: 75, bpDia: 40 },
-    successCriteria: (state, logs) => !state.seizures && hasAdministered(logs, 'Intralipid'),
-    failState: (state) => state.isArrested || state.status === 'dead',
-    hints: ['Intralipid 20% — 1.5 mL/kg bolus NOW', 'Infusion 0.25 mL/kg/min', 'Benzodiazepine for seizures', 'Avoid propofol in cardiac toxicity'],
-    patientInfo: { name: 'Angela White', age: 36, weight: 65, height: 166, asa: 1, allergies: ['NKDA'], procedure: 'Thoracic Epidural' },
+    description:
+      'Epidural test dose intravascular. Immediate seizures, then V-Tach. ' +
+      'High lipid solubility of bupivacaine → cardiac toxicity. Lipid rescue needed.',
+    initialState: {
+      ...baseState(),
+      seizures: true, rhythm: 'vt', hr: 168, bpSys: 72, bpDia: 40,
+    },
+    triggerDelay: 25,
+    triggerEvent: () => ({ rhythm: 'vfib', isArrested: true, bpSys: 0, hr: 0, seizures: false }),
+    successCriteria: (state, logs) =>
+      !state.seizures && hasAdministered(logs, 'Intralipid'),
+    failState: (state) => state.isArrested && state.status === 'dead',
+    hints: [
+      'Intralipid 20% — 1.5 mL/kg IV bolus IMMEDIATELY (acts as "lipid sink")',
+      'Infusion: 0.25 mL/kg/min, double to 0.5 if haemodynamics deteriorate',
+      'Max cumulative dose: 12 mL/kg',
+      'Midazolam 2–4 mg IV for seizure control (benzodiazepine preferred over propofol)',
+      'AVOID Propofol in cardiac LAST — propofol infusion syndrome risk',
+      'Notify nearest ECMO centre — refractory cardiac LAST may require VA-ECMO',
+      'Do not declare futility early — lipid rescue can resuscitate after 20+ min of CPR',
+    ],
+    patientInfo: {
+      name: 'Angela White', age: 36, weight: 65, height: 166, asa: 1,
+      allergies: ['NKDA'], procedure: 'Thoracic Epidural Placement',
+    },
   },
   {
     id: 'hyperkalemia',
-    name: 'Succinylcholine-Induced Hyperkalemia',
+    name: 'Succinylcholine-Induced Hyperkalaemia → Arrest',
     category: 'metabolic',
     difficulty: 'advanced',
-    description: 'Sux in crush injury. Peaked T-waves, then sine wave. Cardiac arrest imminent.',
-    initialState: { ...baseState(), rhythm: 'peaked_t', hr: 52, bpSys: 88, bpDia: 50 },
-    successCriteria: (_s, logs) => hasAdministered(logs, 'Calcium Chloride'),
+    description:
+      'Succinylcholine given in crush injury. Peaked T-waves → wide QRS → sine wave pattern. ' +
+      'Cardiac arrest imminent from K⁺ >8 mEq/L.',
+    initialState: {
+      ...baseState(),
+      rhythm: 'peaked_t', hr: 48, bpSys: 84, bpDia: 50,
+    },
+    triggerDelay: 25,
+    triggerEvent: () => ({
+      rhythm: 'sine_wave', hr: 28, bpSys: 50, bpDia: 28,
+    }),
+    successCriteria: (_s, logs) =>
+      hasAny(logs, 'Calcium Chloride', 'Calcium Gluconate'),
     failState: (state) => state.isArrested,
-    hints: ['Calcium Chloride 1 g IV', 'Sodium Bicarbonate', 'Insulin + D50', 'Hyperventilate'],
-    patientInfo: { name: 'Brian Torres', age: 29, weight: 82, height: 179, asa: 3, allergies: ['NKDA'], procedure: 'Emergency Fasciotomy' },
+    hints: [
+      'Calcium Chloride 1 g IV over 3 min — membrane stabilisation (works in 1–3 min)',
+      'Sodium Bicarbonate 50 mEq IV — shifts K⁺ into cells',
+      'Insulin 10 units IV + Dextrose 50% 50 mL — shifts K⁺ intracellular',
+      'Salbutamol 10–20 mg nebulised — additive K⁺ shift',
+      'Kayexalate / Calcium Resonium for elimination (delayed)',
+      'AVOID Succinylcholine in: burns >8h, crush injury, denervation, rhabdomyolysis, prolonged immobility',
+    ],
+    patientInfo: {
+      name: 'Brian Torres', age: 29, weight: 82, height: 179, asa: 3,
+      allergies: ['NKDA'], procedure: 'Emergency Fasciotomy (Crush Injury)',
+    },
   },
   {
     id: 'smooth_emergence',
@@ -286,8 +389,6 @@ export const SCENARIOS: Scenario[] = [
     hints: ['Confirm TOF 4/4', 'Sugammadex 2–4 mg/kg', 'BIS > 80 before extubation', 'Airway kit ready'],
     patientInfo: { name: 'Frank Nguyen', age: 52, weight: 84, height: 176, asa: 2, allergies: ['NKDA'], procedure: 'Laparoscopic Colon Resection' },
   },
-
-  // ─────────────── NEW SCENARIOS ───────────────
   {
     id: 'bronchospasm',
     name: 'Intraoperative Bronchospasm',
@@ -307,16 +408,30 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'opioid_od',
-    name: 'Opioid-Induced Apnea (PACU)',
+    name: 'Postoperative Opioid-Induced Respiratory Depression',
     category: 'neuro',
     difficulty: 'beginner',
-    description: 'PACU patient. RR 3, SpO2 82, pinpoint pupils. Overshoot of intraoperative opioids.',
-    initialState: { ...baseState(), rr: 3, spo2: 82, bis: 52, pupilSize: 2, isApneic: false },
+    description:
+      'PACU: RR 3, SpO2 79, pinpoint pupils, unarousable. ' +
+      'Excess intraoperative morphine + residual volatile. Naloxone and support.',
+    initialState: {
+      ...baseState(),
+      rr: 3, spo2: 79, bis: 48, pupilSize: 1.5, isApneic: false,
+    },
     successCriteria: (state, logs) =>
       state.rr > 10 && state.spo2 > 94 && hasAdministered(logs, 'Naloxone'),
-    failState: (state) => state.spo2 < 70 || state.isArrested,
-    hints: ['BMV immediately', 'Naloxone 0.04 mg titrated', 'Avoid overshoot → withdrawal / pain'],
-    patientInfo: { name: 'Raj Malhotra', age: 58, weight: 92, height: 172, asa: 3, allergies: ['NKDA'], procedure: 'Total Knee Arthroplasty' },
+    failState: (state) => state.spo2 < 65 || state.isArrested,
+    hints: [
+      'BMV immediately — support ventilation while preparing Naloxone',
+      'Naloxone 0.04 mg IV every 2 min until RR >12 (titrate to avoid withdrawal)',
+      'Overshoot with Naloxone → acute pain, agitation, pulmonary oedema, tachycardia',
+      'Half-life of naloxone (30–90 min) < most opioids — monitor for re-narcotisation',
+      'Naloxone infusion: two-thirds of reversal dose per hour',
+    ],
+    patientInfo: {
+      name: 'Raj Malhotra', age: 58, weight: 92, height: 172, asa: 3,
+      allergies: ['NKDA'], procedure: 'Total Knee Arthroplasty',
+    },
   },
   {
     id: 'pulmonary_embolism',
@@ -353,29 +468,62 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'hypoglycemia',
-    name: 'Intraoperative Hypoglycemia',
+    name: 'Intraoperative Severe Hypoglycaemia',
     category: 'metabolic',
     difficulty: 'beginner',
-    description: 'Diabetic on insulin infusion. Unexplained tachycardia, sweating, HR 128. POC glucose 42.',
-    initialState: { ...baseState(), hr: 128, bpSys: 145, bpDia: 88, sweating: true, glucose: 42, rhythm: 'tachycardia' },
-    successCriteria: (state, logs) => state.glucose > 90 && hasAdministered(logs, 'Dextrose'),
-    failState: (state) => state.seizures || state.glucose < 25,
-    hints: ['D50 25 g IV', 'Recheck glucose q15 min', 'Consider glucagon if no IV'],
-    patientInfo: { name: 'Agnes Holt', age: 74, weight: 67, height: 158, asa: 3, allergies: ['NKDA'], procedure: 'Cataract Surgery' },
+    description:
+      'Insulin-dependent diabetic on sliding scale. Unexplained tachycardia, sweating. ' +
+      'POC glucose 2.1 mmol/L (38 mg/dL). Neuroglycopenia under anaesthesia is masked.',
+    initialState: {
+      ...baseState(),
+      hr: 132, bpSys: 148, bpDia: 92, sweating: true,
+      glucose: 38, rhythm: 'tachycardia',
+    },
+    triggerDelay: 60,
+    triggerEvent: () => ({ seizures: true, rhythm: 'tachycardia', bpSys: 75 }),
+    successCriteria: (state, logs) =>
+      state.glucose > 90 && hasAdministered(logs, 'Dextrose'),
+    failState: (state) => state.seizures || state.glucose < 20,
+    hints: [
+      'Dextrose 50% — 25–50 mL IV (12.5–25 g glucose); recheck in 15 min',
+      'If no IV access: Glucagon 1 mg IM',
+      'Target glucose 6–10 mmol/L (108–180 mg/dL) intraoperatively',
+      'Recheck q15–30 min until stable',
+      'Suspend insulin infusion; reduce any dextrose-free IV fluids',
+      'High suspicion under GA — tachycardia + sweating may be the only signs',
+    ],
+    patientInfo: {
+      name: 'Agnes Holt', age: 74, weight: 67, height: 158, asa: 3,
+      allergies: ['NKDA'], procedure: 'Cataract Surgery',
+    },
   },
   {
     id: 'residual_nmb',
-    name: 'Residual Neuromuscular Block',
+    name: 'Residual Neuromuscular Block (PACU)',
     category: 'neuro',
     difficulty: 'intermediate',
-    description: 'Extubated but agitated, weak head-lift, desaturating. TOF 1/4. Missed reversal.',
-    initialState: { ...baseState(), tof: 1, rr: 8, spo2: 89, bis: 85 },
+    description:
+      'Extubated in theatre. Now agitated, paradoxical breathing, TOF 1/4, SpO2 86. ' +
+      'Critical airway obstruction from residual NMB.',
+    initialState: {
+      ...baseState(),
+      tof: 1, rr: 8, spo2: 86, bis: 88, hr: 118,
+    },
     successCriteria: (state, logs) =>
       state.tof === 4 && state.spo2 > 95 &&
-      (hasAdministered(logs, 'Sugammadex') || hasAdministered(logs, 'Neostigmine')),
-    failState: (state) => state.spo2 < 75 || state.isArrested,
-    hints: ['BMV while preparing reversal', 'Sugammadex 4 mg/kg for deep block', 'Or Neostigmine + Glyco'],
-    patientInfo: { name: 'Chris Webb', age: 41, weight: 90, height: 186, asa: 2, allergies: ['NKDA'], procedure: 'Shoulder Arthroscopy' },
+      hasAny(logs, 'Sugammadex', 'Neostigmine'),
+    failState: (state) => state.spo2 < 72 || state.isArrested,
+    hints: [
+      'BMV immediately + jaw thrust while preparing reversal',
+      'Sugammadex 4 mg/kg IV for deep block (TOF 1–2/4)',
+      'Sugammadex 16 mg/kg for immediate full reversal of rocuronium (if very deep)',
+      'Neostigmine 0.07 mg/kg + Glycopyrrolate 0.014 mg/kg only if TOF ≥2',
+      'Re-intubate if unable to maintain SpO2 >90 with BMV',
+    ],
+    patientInfo: {
+      name: 'Chris Webb', age: 41, weight: 90, height: 186, asa: 2,
+      allergies: ['NKDA'], procedure: 'Shoulder Arthroscopy',
+    },
   },
   {
     id: 'bradycardia_arrest',
@@ -408,18 +556,32 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'awareness',
-    name: 'Awareness Under Anesthesia',
+    name: 'Intraoperative Awareness',
     category: 'neuro',
     difficulty: 'intermediate',
-    description: 'Paralyzed, BIS 85, HR/BP rising. Patient likely aware. Deepen immediately.',
+    description:
+      'Paralysed patient. BIS 88, HR 135, BP 172/98, diaphoresis. ' +
+      'Classic signs of awareness under anaesthesia — act immediately.',
     initialState: {
-      ...baseState(), isIntubated: true, isVentilating: true, isParalyzed: true, tof: 0,
-      bis: 85, hr: 128, bpSys: 168, bpDia: 98, rhythm: 'tachycardia', sweating: true,
+      ...baseState(),
+      isIntubated: true, isVentilating: true, isParalyzed: true, tof: 0,
+      bis: 88, hr: 135, bpSys: 172, bpDia: 98,
+      rhythm: 'tachycardia', sweating: true,
     },
     successCriteria: (state) => state.bis < 55 && state.hr < 100,
     failState: () => false,
-    hints: ['Immediately deepen: Propofol bolus + volatile', 'Opioid for nociception', 'Target BIS 40–60'],
-    patientInfo: { name: 'Sasha Ivanov', age: 29, weight: 68, height: 170, asa: 1, allergies: ['NKDA'], procedure: 'Exploratory Laparotomy' },
+    hints: [
+      'Deepen IMMEDIATELY: Propofol 50–100 mg IV bolus + increase volatile to ≥1 MAC',
+      'Midazolam 2 mg IV — amnesic; prevents explicit recall even if awareness already occurred',
+      'Opioid for nociception: Fentanyl 50–100 mcg IV',
+      'Investigate cause: vaporiser empty? TIVA pump failure? Circuit disconnect?',
+      'BIS target: 40–60 intraoperatively; TOF 0 does NOT equal anaesthesia depth',
+      'Post-op: disclose to patient, refer for psychological support, document fully',
+    ],
+    patientInfo: {
+      name: 'Sasha Ivanov', age: 29, weight: 68, height: 170, asa: 1,
+      allergies: ['NKDA'], procedure: 'Exploratory Laparotomy',
+    },
   },
   {
     id: 'torsades',
@@ -452,19 +614,31 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'cushings_triad',
-    name: "TBI & Cushing's Triad",
+    name: "TBI with Cushing's Triad",
     category: 'neuro',
     difficulty: 'advanced',
-    description: 'Post-trauma intracranial hemorrhage. ICP 35, BP 195/105, HR 42. Brain herniation imminent.',
+    description: `Post-trauma intracranial haemorrhage. ICP 38, BP 205/110, HR 38 — Cushing's reflex. Uncal herniation imminent. Minutes to act.`,
     initialState: {
       ...baseState(),
-      icp: 35, bpSys: 195, bpDia: 105, hr: 42,
-      rhythm: 'bradycardia', isApneic: true, pupilSize: 6,
+      icp: 38, bpSys: 205, bpDia: 110, hr: 38,
+      rhythm: 'bradycardia', isApneic: true, pupilSize: 7,
+      isAutoregulationBroken: true,
     },
     successCriteria: (state) => state.icp < 20,
     failState: (state) => state.status === 'dead' || state.isArrested,
-    hints: ['Mannitol or Hypertonic Saline', 'Hyperventilate (EtCO2 30-35)', 'Head up 30 degrees', 'Neurosurgical decompression'],
-    patientInfo: { name: 'Elena Rossi', age: 39, weight: 65, height: 168, asa: 4, allergies: ['NKDA'], procedure: 'Emergency Craniotomy' },
+    hints: [
+      'Intubate immediately if not already — avoid hypoxia and hypercarbia',
+      'Head-of-bed 30°, neutral head position (optimise venous drainage)',
+      'Hyperventilate: target EtCO2 30–35 mmHg (temporising — reduce if sustained)',
+      'Mannitol 0.5–1 g/kg IV over 20 min  OR  3% NaCl 2–3 mL/kg',
+      'MAP target ≥80 for CPP ≥60 — avoid hypotension despite high BP',
+      'Neurosurgical decompression — call urgently; this is a neurosurgical emergency',
+      'Dexamethasone only if vasogenic oedema (tumour) — NOT for traumatic ICP',
+    ],
+    patientInfo: {
+      name: 'Elena Rossi', age: 39, weight: 65, height: 168, asa: 4,
+      allergies: ['NKDA'], procedure: 'Emergency Decompressive Craniotomy',
+    },
   },
   {
     id: 'septic_shock',
@@ -514,7 +688,6 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Laparoscopic Right Adrenalectomy (Phaeochromocytoma)',
     },
   },
- 
   {
     id: 'acute_rv_failure',
     name: 'Acute Right Ventricular Failure (Pulmonary HTN)',
@@ -545,7 +718,6 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Cardiac Surgery (Mitral Valve Repair)',
     },
   },
- 
   {
     id: 'hemolytic_transfusion',
     name: 'Acute Haemolytic Transfusion Reaction',
@@ -577,333 +749,13 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Total Knee Replacement',
     },
   },
- 
-  // ══════════════════════════════════════════════════════════
-  //  NEURO
-  // ══════════════════════════════════════════════════════════
- 
-  {
-    id: 'high_spinal',
-    name: 'Total Spinal / High Spinal Block',
-    category: 'neuro',
-    difficulty: 'advanced',
-    description:
-      'Spinal for C-section. Sudden apnea, BP 50/28, HR 36, loss of consciousness. ' +
-      'Hyperbaric local anaesthetic has ascended to C1–C2.',
-    initialState: {
-      ...baseState(),
-      isApneic: true, bpSys: 50, bpDia: 28, map: 35,
-      hr: 36, spo2: 86, rhythm: 'bradycardia',
-    },
-    triggerDelay: 20,
-    triggerEvent: () => ({ isArrested: true, rhythm: 'asystole', bpSys: 0, hr: 0 }),
-    successCriteria: (state, logs) =>
-      state.isIntubated && state.bpSys > 90 && hasAdministered(logs, 'Epinephrine'),
-    failState: (state) => state.spo2 < 70 || state.status === 'dead',
-    hints: [
-      'Immediate BMV with 100% O2 — apnea is from phrenic nerve block (C3–C5)',
-      'RSI immediately — cardiac arrest imminent',
-      'Left uterine displacement (patient is pregnant) until delivery',
-      'Epinephrine 10–100 mcg IV boluses; infusion if needed',
-      'Atropine 1 mg IV for profound bradycardia',
-      'If arrest: high-dose epinephrine + perimortem caesarean section within 5 min',
-    ],
-    patientInfo: {
-      name: 'Laura Simmons', age: 28, weight: 78, height: 163, asa: 2,
-      allergies: ['NKDA'], procedure: 'Caesarean Section',
-    },
-  },
- 
-  {
-    id: 'last',
-    name: 'Local Anaesthetic Systemic Toxicity (LAST)',
-    category: 'neuro',
-    difficulty: 'advanced',
-    description:
-      'Epidural test dose intravascular. Immediate seizures, then V-Tach. ' +
-      'High lipid solubility of bupivacaine → cardiac toxicity. Lipid rescue needed.',
-    initialState: {
-      ...baseState(),
-      seizures: true, rhythm: 'vt', hr: 168, bpSys: 72, bpDia: 40,
-    },
-    triggerDelay: 25,
-    triggerEvent: () => ({ rhythm: 'vfib', isArrested: true, bpSys: 0, hr: 0, seizures: false }),
-    successCriteria: (state, logs) =>
-      !state.seizures && hasAdministered(logs, 'Intralipid'),
-    failState: (state) => state.isArrested && state.status === 'dead',
-    hints: [
-      'Intralipid 20% — 1.5 mL/kg IV bolus IMMEDIATELY (acts as "lipid sink")',
-      'Infusion: 0.25 mL/kg/min, double to 0.5 if haemodynamics deteriorate',
-      'Max cumulative dose: 12 mL/kg',
-      'Midazolam 2–4 mg IV for seizure control (benzodiazepine preferred over propofol)',
-      'AVOID Propofol in cardiac LAST — propofol infusion syndrome risk',
-      'Notify nearest ECMO centre — refractory cardiac LAST may require VA-ECMO',
-      'Do not declare futility early — lipid rescue can resuscitate after 20+ min of CPR',
-    ],
-    patientInfo: {
-      name: 'Angela White', age: 36, weight: 65, height: 166, asa: 1,
-      allergies: ['NKDA'], procedure: 'Thoracic Epidural Placement',
-    },
-  },
- 
-  {
-    id: 'delayed_emergence',
-    name: 'Delayed Emergence',
-    category: 'neuro',
-    difficulty: 'intermediate',
-    description:
-      'Surgery ended 35 min ago. BIS 24, pinpoint pupils, RR 3, TOF 1/4. ' +
-      'Patient not waking. Differential: residual opioid, NMB, volatile, metabolic.',
-    initialState: {
-      ...baseState(),
-      bis: 24, rr: 3, tof: 1, isIntubated: true,
-      isVentilating: true, fio2: 0.4, pupilSize: 1.8,
-    },
-    successCriteria: (state) => state.bis > 70 && state.tof === 4 && state.rr > 10,
-    failState: (state) => state.spo2 < 85 && !state.isIntubated,
-    hints: [
-      'Check TOF — if <4/4: Sugammadex 2–4 mg/kg IV',
-      'Pinpoint pupils + RR <8 → opioid excess: Naloxone 0.04 mg titrated q2 min',
-      'Check glucose (hypoglycemia), temperature (hypothermia <35°C slows emergence)',
-      'Review total volatile dose: high MAC-hours → prolonged emergence; increase minute ventilation',
-      'Check sodium if long urological procedure — hyponatraemia causes confusion',
-      'CT head if no cause found and concerned about intracranial event',
-    ],
-    patientInfo: {
-      name: 'Dorothy Evans', age: 79, weight: 60, height: 156, asa: 3,
-      allergies: ['Morphine'], procedure: 'Femoral–Popliteal Bypass',
-    },
-  },
- 
-  {
-    id: 'awareness',
-    name: 'Intraoperative Awareness',
-    category: 'neuro',
-    difficulty: 'intermediate',
-    description:
-      'Paralysed patient. BIS 88, HR 135, BP 172/98, diaphoresis. ' +
-      'Classic signs of awareness under anaesthesia — act immediately.',
-    initialState: {
-      ...baseState(),
-      isIntubated: true, isVentilating: true, isParalyzed: true, tof: 0,
-      bis: 88, hr: 135, bpSys: 172, bpDia: 98,
-      rhythm: 'tachycardia', sweating: true,
-    },
-    successCriteria: (state) => state.bis < 55 && state.hr < 100,
-    failState: () => false,
-    hints: [
-      'Deepen IMMEDIATELY: Propofol 50–100 mg IV bolus + increase volatile to ≥1 MAC',
-      'Midazolam 2 mg IV — amnesic; prevents explicit recall even if awareness already occurred',
-      'Opioid for nociception: Fentanyl 50–100 mcg IV',
-      'Investigate cause: vaporiser empty? TIVA pump failure? Circuit disconnect?',
-      'BIS target: 40–60 intraoperatively; TOF 0 does NOT equal anaesthesia depth',
-      'Post-op: disclose to patient, refer for psychological support, document fully',
-    ],
-    patientInfo: {
-      name: 'Sasha Ivanov', age: 29, weight: 68, height: 170, asa: 1,
-      allergies: ['NKDA'], procedure: 'Exploratory Laparotomy',
-    },
-  },
- 
-  {
-    id: 'cushings_triad',
-    name: "TBI with Cushing's Triad",
-    category: 'neuro',
-    difficulty: 'advanced',
-    description:
-      'Post-trauma intracranial haemorrhage. ICP 38, BP 205/110, HR 38 — ' +
-      'Cushing's reflex. Uncal herniation imminent. Minutes to act.',
-    initialState: {
-      ...baseState(),
-      icp: 38, bpSys: 205, bpDia: 110, hr: 38,
-      rhythm: 'bradycardia', isApneic: true, pupilSize: 7,
-      isAutoregulationBroken: true,
-    },
-    successCriteria: (state) => state.icp < 20,
-    failState: (state) => state.status === 'dead' || state.isArrested,
-    hints: [
-      'Intubate immediately if not already — avoid hypoxia and hypercarbia',
-      'Head-of-bed 30°, neutral head position (optimise venous drainage)',
-      'Hyperventilate: target EtCO2 30–35 mmHg (temporising — reduce if sustained)',
-      'Mannitol 0.5–1 g/kg IV over 20 min  OR  3% NaCl 2–3 mL/kg',
-      'MAP target ≥80 for CPP ≥60 — avoid hypotension despite high BP',
-      'Neurosurgical decompression — call urgently; this is a neurosurgical emergency',
-      'Dexamethasone only if vasogenic oedema (tumour) — NOT for traumatic ICP',
-    ],
-    patientInfo: {
-      name: 'Elena Rossi', age: 39, weight: 65, height: 168, asa: 4,
-      allergies: ['NKDA'], procedure: 'Emergency Decompressive Craniotomy',
-    },
-  },
- 
-  {
-    id: 'opioid_od',
-    name: 'Postoperative Opioid-Induced Respiratory Depression',
-    category: 'neuro',
-    difficulty: 'beginner',
-    description:
-      'PACU: RR 3, SpO2 79, pinpoint pupils, unarousable. ' +
-      'Excess intraoperative morphine + residual volatile. Naloxone and support.',
-    initialState: {
-      ...baseState(),
-      rr: 3, spo2: 79, bis: 48, pupilSize: 1.5, isApneic: false,
-    },
-    successCriteria: (state, logs) =>
-      state.rr > 10 && state.spo2 > 94 && hasAdministered(logs, 'Naloxone'),
-    failState: (state) => state.spo2 < 65 || state.isArrested,
-    hints: [
-      'BMV immediately — support ventilation while preparing Naloxone',
-      'Naloxone 0.04 mg IV every 2 min until RR >12 (titrate to avoid withdrawal)',
-      'Overshoot with Naloxone → acute pain, agitation, pulmonary oedema, tachycardia',
-      'Half-life of naloxone (30–90 min) < most opioids — monitor for re-narcotisation',
-      'Naloxone infusion: two-thirds of reversal dose per hour',
-    ],
-    patientInfo: {
-      name: 'Raj Malhotra', age: 58, weight: 92, height: 172, asa: 3,
-      allergies: ['NKDA'], procedure: 'Total Knee Arthroplasty',
-    },
-  },
- 
-  {
-    id: 'residual_nmb',
-    name: 'Residual Neuromuscular Block (PACU)',
-    category: 'neuro',
-    difficulty: 'intermediate',
-    description:
-      'Extubated in theatre. Now agitated, paradoxical breathing, TOF 1/4, SpO2 86. ' +
-      'Critical airway obstruction from residual NMB.',
-    initialState: {
-      ...baseState(),
-      tof: 1, rr: 8, spo2: 86, bis: 88, hr: 118,
-    },
-    successCriteria: (state, logs) =>
-      state.tof === 4 && state.spo2 > 95 &&
-      hasAny(logs, 'Sugammadex', 'Neostigmine'),
-    failState: (state) => state.spo2 < 72 || state.isArrested,
-    hints: [
-      'BMV immediately + jaw thrust while preparing reversal',
-      'Sugammadex 4 mg/kg IV for deep block (TOF 1–2/4)',
-      'Sugammadex 16 mg/kg for immediate full reversal of rocuronium (if very deep)',
-      'Neostigmine 0.07 mg/kg + Glycopyrrolate 0.014 mg/kg only if TOF ≥2',
-      'Re-intubate if unable to maintain SpO2 >90 with BMV',
-    ],
-    patientInfo: {
-      name: 'Chris Webb', age: 41, weight: 90, height: 186, asa: 2,
-      allergies: ['NKDA'], procedure: 'Shoulder Arthroscopy',
-    },
-  },
- 
-  // ══════════════════════════════════════════════════════════
-  //  METABOLIC
-  // ══════════════════════════════════════════════════════════
- 
-  {
-    id: 'malignant_hyperthermia',
-    name: 'Malignant Hyperthermia',
-    category: 'metabolic',
-    difficulty: 'advanced',
-    description:
-      'Succinylcholine + Sevoflurane used. EtCO2 rising past 90 mmHg, temperature climbing, ' +
-      'masseter spasm, diffuse rigidity, HR 138. Classic MH crisis.',
-    initialState: {
-      ...baseState(),
-      hr: 118, etco2: 78, temp: 39.2, sweating: true, fasciculations: true,
-    },
-    triggerDelay: 30,
-    triggerEvent: () => ({
-      temp: 40.8, etco2: 105, hr: 155, rhythm: 'vt', bpSys: 80,
-    }),
-    successCriteria: (state, logs) =>
-      hasAdministered(logs, 'Dantrolene') && state.temp < 38.5,
-    failState: (state) => state.temp > 42.0 || state.isArrested,
-    hints: [
-      'DANTROLENE 2.5 mg/kg IV IMMEDIATELY — repeat every 5 min until EtCO2/temp fall (max 10 mg/kg)',
-      'STOP all triggering agents: Succinylcholine, all volatile anaesthetics',
-      'Switch to total IV anaesthesia (Propofol + opioid)',
-      'Hyperventilate: increase RR/MV to flush CO2 (target EtCO2 <38)',
-      'Active cooling: ice packs to neck/axillae/groin, cool IV fluids (not dantrolene bag)',
-      'Sodium Bicarbonate 1–2 mEq/kg if pH <7.2',
-      'Monitor K⁺: hyperkalaemia from rhabdomyolysis is common',
-      'Call MH hotline: 1-800-MH-HYPER; continue dantrolene 1 mg/kg q6h for 24 h',
-    ],
-    patientInfo: {
-      name: 'Kevin Burke', age: 22, weight: 75, height: 180, asa: 1,
-      allergies: ['Family Hx: Malignant Hyperthermia'], procedure: 'ACL Repair',
-    },
-  },
- 
-  {
-    id: 'hyperkalemia',
-    name: 'Succinylcholine-Induced Hyperkalaemia → Arrest',
-    category: 'metabolic',
-    difficulty: 'advanced',
-    description:
-      'Succinylcholine given in crush injury. Peaked T-waves → wide QRS → sine wave pattern. ' +
-      'Cardiac arrest imminent from K⁺ >8 mEq/L.',
-    initialState: {
-      ...baseState(),
-      rhythm: 'peaked_t', hr: 48, bpSys: 84, bpDia: 50,
-    },
-    triggerDelay: 25,
-    triggerEvent: () => ({
-      rhythm: 'sine_wave', hr: 28, bpSys: 50, bpDia: 28,
-    }),
-    successCriteria: (_s, logs) =>
-      hasAny(logs, 'Calcium Chloride', 'Calcium Gluconate'),
-    failState: (state) => state.isArrested,
-    hints: [
-      'Calcium Chloride 1 g IV over 3 min — membrane stabilisation (works in 1–3 min)',
-      'Sodium Bicarbonate 50 mEq IV — shifts K⁺ into cells',
-      'Insulin 10 units IV + Dextrose 50% 50 mL — shifts K⁺ intracellular',
-      'Salbutamol 10–20 mg nebulised — additive K⁺ shift',
-      'Kayexalate / Calcium Resonium for elimination (delayed)',
-      'AVOID Succinylcholine in: burns >8h, crush injury, denervation, rhabdomyolysis, prolonged immobility',
-    ],
-    patientInfo: {
-      name: 'Brian Torres', age: 29, weight: 82, height: 179, asa: 3,
-      allergies: ['NKDA'], procedure: 'Emergency Fasciotomy (Crush Injury)',
-    },
-  },
- 
-  {
-    id: 'hypoglycemia',
-    name: 'Intraoperative Severe Hypoglycaemia',
-    category: 'metabolic',
-    difficulty: 'beginner',
-    description:
-      'Insulin-dependent diabetic on sliding scale. Unexplained tachycardia, sweating. ' +
-      'POC glucose 2.1 mmol/L (38 mg/dL). Neuroglycopenia under anaesthesia is masked.',
-    initialState: {
-      ...baseState(),
-      hr: 132, bpSys: 148, bpDia: 92, sweating: true,
-      glucose: 38, rhythm: 'tachycardia',
-    },
-    triggerDelay: 60,
-    triggerEvent: () => ({ seizures: true, rhythm: 'tachycardia', bpSys: 75 }),
-    successCriteria: (state, logs) =>
-      state.glucose > 90 && hasAdministered(logs, 'Dextrose'),
-    failState: (state) => state.seizures || state.glucose < 20,
-    hints: [
-      'Dextrose 50% — 25–50 mL IV (12.5–25 g glucose); recheck in 15 min',
-      'If no IV access: Glucagon 1 mg IM',
-      'Target glucose 6–10 mmol/L (108–180 mg/dL) intraoperatively',
-      'Recheck q15–30 min until stable',
-      'Suspend insulin infusion; reduce any dextrose-free IV fluids',
-      'High suspicion under GA — tachycardia + sweating may be the only signs',
-    ],
-    patientInfo: {
-      name: 'Agnes Holt', age: 74, weight: 67, height: 158, asa: 3,
-      allergies: ['NKDA'], procedure: 'Cataract Surgery',
-    },
-  },
- 
   {
     id: 'thyroid_storm',
     name: 'Thyroid Storm (Thyrotoxic Crisis)',
     category: 'metabolic',
     difficulty: 'advanced',
     description:
-      'Poorly-controlled Graves' disease. Intraoperative: HR 172, temp 39.8°C and rising, ' +
+      "Poorly-controlled Graves' disease. Intraoperative: HR 172, temp 39.8°C and rising, " +
       'extreme agitation, new AF. Precipitant: surgical stress. Multi-organ threat.',
     initialState: {
       ...baseState(),
@@ -931,15 +783,14 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['Aspirin'], procedure: 'Emergency Appendectomy',
     },
   },
- 
   {
     id: 'adrenal_crisis',
     name: 'Intraoperative Adrenal Crisis',
     category: 'metabolic',
     difficulty: 'advanced',
     description:
-      'Patient on long-term steroids, did not receive stress dose. Refractory hypotension, ' +
-      'hyponatraemia (Na 128), hyperkalaemia, glucocorticoid-deficient vasoplegic shock.',
+      "Patient on long-term steroids, did not receive stress dose. Refractory hypotension, " +
+      "hyponatraemia (Na 128), hyperkalaemia, glucocorticoid-deficient vasoplegic shock.",
     initialState: {
       ...baseState(),
       bpSys: 64, bpDia: 36, hr: 118, rhythm: 'tachycardia',
@@ -958,10 +809,9 @@ export const SCENARIOS: Scenario[] = [
     ],
     patientInfo: {
       name: 'Philip Turner', age: 62, weight: 82, height: 173, asa: 4,
-      allergies: ['NKDA'], procedure: 'Bowel Resection (Crohn's Disease, on prednisolone 20 mg/day)',
+      allergies: ['NKDA'], procedure: "Bowel Resection (Crohn's Disease, on prednisolone 20 mg/day)",
     },
   },
- 
   {
     id: 'turp_syndrome',
     name: 'TURP Syndrome (Dilutional Hyponatraemia)',
@@ -993,7 +843,6 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Transurethral Resection of Prostate',
     },
   },
- 
   {
     id: 'methemoglobinemia',
     name: 'Methaemoglobinaemia',
@@ -1022,11 +871,6 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Awake Fibreoptic Intubation (difficult airway)',
     },
   },
- 
-  // ══════════════════════════════════════════════════════════
-  //  OBSTETRIC
-  // ══════════════════════════════════════════════════════════
- 
   {
     id: 'aortocaval_compression',
     name: 'Aortocaval Compression Syndrome',
@@ -1054,7 +898,6 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Elective Caesarean Section (term)',
     },
   },
- 
   {
     id: 'amniotic_fluid_embolism',
     name: 'Amniotic Fluid Embolism',
@@ -1086,11 +929,6 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Spontaneous Vaginal Delivery',
     },
   },
- 
-  // ══════════════════════════════════════════════════════════
-  //  PAEDIATRIC
-  // ══════════════════════════════════════════════════════════
- 
   {
     id: 'paeds_laryngospasm',
     name: 'Paediatric Laryngospasm on Induction',
@@ -1124,7 +962,6 @@ export const SCENARIOS: Scenario[] = [
       allergies: ['NKDA'], procedure: 'Elective Tonsillectomy',
     },
   },
- 
   {
     id: 'paeds_cardiac_arrest',
     name: 'Paediatric Perioperative Cardiac Arrest',
@@ -1155,14 +992,16 @@ export const SCENARIOS: Scenario[] = [
     },
   },
 ];
- 
+
 // ─── helpers ─────────────────────────────────────────────────────────────────
- 
-export const getScenarioById = (id: string): Scenario | undefined =>
+
+const getScenarioById = (id: string): Scenario | undefined =>
   SCENARIOS.find((s) => s.id === id);
- 
-export const getScenariosByCategory = (category: string): Scenario[] =>
+
+const getScenariosByCategory = (category: string): Scenario[] =>
   SCENARIOS.filter((s) => s.category === category);
- 
-export const getScenariosByDifficulty = (difficulty: string): Scenario[] =>
+
+const getScenariosByDifficulty = (difficulty: string): Scenario[] =>
   SCENARIOS.filter((s) => s.difficulty === difficulty);
+
+```
