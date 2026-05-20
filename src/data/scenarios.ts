@@ -1,5 +1,3 @@
-Here is the completely cleaned up, build-ready code. I have removed all duplicate versions of the scenarios (`high_spinal_duplicate`, `last_duplicate`, `delayed_emergence_duplicate`, `awareness_duplicate`, `cushings_triad_duplicate`, `opioid_od_duplicate`, `residual_nmb_duplicate`, and `malignant_hyperthermia_duplicate`), ensuring each clinical case appears exactly once.
-
 ```typescript
 import { PatientState, Scenario, ActionLog } from '../types';
 
