@@ -13,9 +13,10 @@
  */
 
 import { Suspense, useEffect, useState } from 'react';
-import { Canvas, useLoader } from '@react-three/fiber';
-import { OrbitControls, Environment } from '@react-three/drei';
+import { Canvas, useLoader, useThree } from '@react-three/fiber';
+import { Environment } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 
@@ -24,6 +25,7 @@ const PATIENT_MODEL_URL = '/patient/Patient.glb';
 // ─── 3D mesh loader ─────────────────────────────────────────────────────────
 function PatientMesh({ skinHex }: { skinHex: string }) {
   const gltf = useLoader(GLTFLoader, PATIENT_MODEL_URL);
+  const { set, size } = useThree();
 
   // Tint any mesh material toward the current skin colour so cyanosis/pallor
   // changes are visible on the 3D model too.
@@ -34,6 +36,16 @@ function PatientMesh({ skinHex }: { skinHex: string }) {
       }
     });
   }, [gltf, skinHex]);
+
+  // Use the camera baked into the .glb as the active camera. This is the same
+  // view you set up in Blender — no orbit controls, no user-driven movement.
+  useEffect(() => {
+    const cam = gltf.cameras?.[0] as PerspectiveCamera | undefined;
+    if (!cam) return;
+    cam.aspect = size.width / Math.max(size.height, 1);
+    cam.updateProjectionMatrix();
+    set({ camera: cam });
+  }, [gltf, set, size.width, size.height]);
 
   return <primitive object={gltf.scene} />;
 }
@@ -61,19 +73,13 @@ export default function Patient3D({ className }: { className?: string }) {
 
   return (
     <div className={className} style={{ width: '100%', height: '100%' }}>
-      <Canvas camera={{ position: [0, 1.2, 2.4], fov: 35 }}>
+      <Canvas>
         <ambientLight intensity={0.6} />
         <directionalLight position={[3, 4, 2]} intensity={0.9} />
         <Suspense fallback={null}>
           <PatientMesh skinHex={skinHex} />
           <Environment preset="studio" />
         </Suspense>
-        <OrbitControls
-          enablePan={false}
-          minDistance={1.4}
-          maxDistance={4.5}
-          maxPolarAngle={Math.PI / 1.8}
-        />
       </Canvas>
     </div>
   );
