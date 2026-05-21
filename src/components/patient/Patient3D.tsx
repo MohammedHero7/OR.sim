@@ -1,71 +1,190 @@
 /* Patient3D
  *
- * Tries to render a real 3D manikin loaded from /patient/Patient.glb. If the
- * model isn't available (file missing, fetch error, decode error), falls back
- * to a 2D SVG silhouette so the UI keeps working.
+ * Drives the .glb baked animations from patient state:
  *
- * To enable the 3D model: open Patient.blend in Blender and export to glTF
- * (File → Export → glTF 2.0 (.glb)) into public/patient/Patient.glb.
+ *   • Breathing          → always plays (unless arrested), timeScale tracks
+ *                          respiratoryRate. Bronchospasm halves amplitude.
  *
- * The skin colour, mouth/airway gear and arrest/spasm overlays are driven by
- * the live patient state so the avatar communicates clinical status even
- * before the 3D mesh has loaded.
+ *   • ClosingEye         → plays forward when BIS ≤ 70 or arrested,
+ *                          reversed when waking back up.
+ *
+ *   • MouthOpenHeadUp    → fires once on the rising edge of an in-progress
+ *                          intubation (an 'intubate' AirwayIntervention whose
+ *                          onset hasn't elapsed). Holds last frame.
+ *
+ *   • MouthOpenHeadDown  → fires once on the rising edge of isIntubated
+ *                          becoming true (i.e. the ETT is now secured →
+ *                          mouth closes around the tube, head returns).
+ *                          Re-intubation after extubation re-triggers it.
+ *
+ * Plus procedural pieces that aren't worth baking:
+ *
+ *   • Skin colour smoothly lerps toward the target hex instead of snapping.
+ *   • Fasciculations add a small per-frame tremor on the whole rig.
+ *
+ * To enable the 3D model: open Patient.blend, push each action to its own NLA
+ * track, mute every track, then File → Export → glTF 2.0 with
+ *   • Animation → Mode: "NLA Tracks"
+ *   • Animation → Use Current Frame: off
+ *   • Always Sample Animations: on
+ *   • Shape Keys + Skinning: on
+ * Save as public/patient/Patient.glb.
  */
 
-import { Suspense, useEffect, useState } from 'react';
-import { Canvas, useLoader, useThree } from '@react-three/fiber';
-import { Environment } from '@react-three/drei';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
+import { Environment, useAnimations } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { PerspectiveCamera } from 'three';
+import { AnimationAction, Color, LoopOnce, PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 
 const PATIENT_MODEL_URL = '/patient/Patient.glb';
 
-// ─── 3D mesh loader ─────────────────────────────────────────────────────────
-function PatientMesh({ skinHex }: { skinHex: string }) {
+// Match Blender clip names case-insensitively so re-export ".001" suffixes are
+// tolerated. If you rename clips in Blender, update only these regexes.
+const CLIP_PATTERNS = {
+  breathing: /breath/i,
+  closingEye: /clos.*eye|eye.*clos/i,
+  mouthOpenUp: /mouth.*open.*up|up.*mouth/i,
+  mouthOpenDown: /mouth.*open.*down|down.*mouth/i,
+};
+
+// Resting respiratory rate the Breathing clip was authored at — used to scale
+// playback speed (e.g. rr=24 → 2× speed if BASE_RR=12). Change this if you
+// keyframed the breath cycle at a different rate in Blender.
+const BASE_RR = 12;
+
+// ─── 3D mesh + animation driver ─────────────────────────────────────────────
+function PatientMesh({
+  state,
+  elapsedSeconds,
+  skinHex,
+}: {
+  state: PatientState;
+  elapsedSeconds: number;
+  skinHex: string;
+}) {
   const gltf = useLoader(GLTFLoader, PATIENT_MODEL_URL);
   const { set, size } = useThree();
+  const { actions, names } = useAnimations(gltf.animations, gltf.scene);
 
-  // Tint ONLY the main body/skin mesh material toward the current skin colour.
-  // This avoids altering the color properties of teeth, eyes, and eyebrows.
-  useEffect(() => {
+  // Resolve clips once. Missing clips stay null and their effects no-op.
+  const clips = useMemo(() => {
+    const find = (re: RegExp): AnimationAction | null => {
+      const hit = names.find((n) => re.test(n));
+      return hit ? actions[hit] ?? null : null;
+    };
+    return {
+      breathing: find(CLIP_PATTERNS.breathing),
+      closingEye: find(CLIP_PATTERNS.closingEye),
+      mouthOpenUp: find(CLIP_PATTERNS.mouthOpenUp),
+      mouthOpenDown: find(CLIP_PATTERNS.mouthOpenDown),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actions, names.join('|')]);
+
+  // Skin meshes (everything that isn't internal anatomy) — for colour tinting.
+  const skinMeshes = useMemo(() => {
+    const out: any[] = [];
+    const internalRe = /(teeth|tongue|eyebrow|eyelash|eye0|eyeball|gum|skull)/i;
     gltf.scene.traverse((obj: any) => {
-      if (obj.isMesh && obj.material && 'color' in obj.material) {
-        const meshName = (obj.name || '').toLowerCase();
-        const matName = (obj.material.name || '').toLowerCase();
-
-        // Check if this specific node belongs to internal structures or accessories
-        const isInternalStructure = 
-          meshName.includes('teeth') || 
-          meshName.includes('tongue') || 
-          meshName.includes('eyebrow') || 
-          meshName.includes('eyelash') ||
-          meshName.includes('eye0') ||
-          matName.includes('teeth') ||
-          matName.includes('tongue') ||
-          matName.includes('eyebrow') ||
-          matName.includes('eyelash');
-
-        // Only tint if it's the actual human body skin mesh
-        if (!isInternalStructure) {
-          try { 
-            // Setting a valid hex string directly resolves the white washout issue
-            obj.material.color.set(skinHex); 
-          } catch { 
-            /* not a colour material */ 
-          }
-        }
-      }
+      if (!obj.isMesh || !obj.material || !('color' in obj.material)) return;
+      const n = obj.name || '';
+      const m = obj.material.name || '';
+      if (!internalRe.test(n) && !internalRe.test(m)) out.push(obj);
     });
-  }, [gltf, skinHex]);
+    return out;
+  }, [gltf]);
 
-  // Use the camera baked into the .glb as the active camera. This is the same
-  // view you set up in Blender — no orbit controls, no user-driven movement.
+  // Remember scene rest position for tremor.
+  const restPos = useRef({ x: gltf.scene.position.x, y: gltf.scene.position.y });
+
+  // ── (1) Breathing ────────────────────────────────────────────────────────
+  useEffect(() => {
+    const a = clips.breathing;
+    if (!a) return;
+
+    if (state.isArrested) {
+      a.fadeOut(0.4);
+      return;
+    }
+    if (!a.isRunning()) {
+      a.reset().setEffectiveWeight(1).fadeIn(0.4).play();
+    }
+    const rr = (state as any).respiratoryRate ?? (state.isIntubated ? 12 : 14);
+    a.timeScale = Math.max(0.1, rr / BASE_RR);
+    a.setEffectiveWeight(state.isBronchospasm ? 0.5 : 1);
+  }, [clips.breathing, state.isArrested, state.isBronchospasm, state.isIntubated,
+      (state as any).respiratoryRate]);
+
+  // ── (2) ClosingEye — forward to close, reversed to reopen ───────────────
+  const eyesClosedRef = useRef(false);
+  useEffect(() => {
+    const a = clips.closingEye;
+    if (!a) return;
+    const shouldBeClosed = state.bis <= 70 || state.isArrested;
+    if (shouldBeClosed === eyesClosedRef.current) return;
+    eyesClosedRef.current = shouldBeClosed;
+
+    a.setLoop(LoopOnce, 1);
+    a.clampWhenFinished = true;
+    a.timeScale = shouldBeClosed ? 1 : -1;
+    if (!shouldBeClosed) a.time = a.getClip().duration;
+    a.paused = false;
+    a.play();
+  }, [clips.closingEye, state.bis, state.isArrested]);
+
+  // ── (3) Intubation gesture clips ────────────────────────────────────────
+  // Derived from the airwayInterventions queue exactly the way the physiology
+  // engine reads it: an 'intubate' intervention is "in progress" while
+  // elapsed-startTime < onset. Works for both successful (3s) and failed (1s)
+  // attempts; in the failed case MouthOpenHeadUp fires but MouthOpenHeadDown
+  // never does, which leaves the patient mid-laryngoscopy. Correct.
+  const intubating = useMemo(
+    () =>
+      (state.airwayInterventions ?? []).some(
+        (iv: any) =>
+          iv.type === 'intubate' &&
+          elapsedSeconds - iv.startTime < (iv.onset ?? 1),
+      ),
+    [state.airwayInterventions, elapsedSeconds],
+  );
+
+  useOneShotOnRise(clips.mouthOpenUp, intubating);
+  useOneShotOnRise(clips.mouthOpenDown, state.isIntubated);
+
+  // ── Per-frame: colour lerp + fasciculation tremor ───────────────────────
+  const targetColor = useRef(new Color(skinHex));
+  const colorInitialised = useRef(false);
+  useEffect(() => { targetColor.current.set(skinHex); }, [skinHex]);
+
+  useFrame((_, delta) => {
+    if (!colorInitialised.current) {
+      skinMeshes.forEach((m) => m.material.color.copy(targetColor.current));
+      colorInitialised.current = true;
+    } else {
+      const k = Math.min(1, delta * 2); // ~0.5s to reach target
+      skinMeshes.forEach((m) => m.material.color.lerp(targetColor.current, k));
+    }
+
+    if (state.fasciculations) {
+      const j = 0.0015;
+      gltf.scene.position.x = restPos.current.x + (Math.random() - 0.5) * j;
+      gltf.scene.position.y = restPos.current.y + (Math.random() - 0.5) * j;
+    } else {
+      gltf.scene.position.x += (restPos.current.x - gltf.scene.position.x) * 0.2;
+      gltf.scene.position.y += (restPos.current.y - gltf.scene.position.y) * 0.2;
+    }
+  });
+
+  // Use the camera baked into the .glb. Clamp near plane to stop the teeth /
+  // skull / eyes z-fighting through the skin.
   useEffect(() => {
     const cam = gltf.cameras?.[0] as PerspectiveCamera | undefined;
     if (!cam) return;
     cam.aspect = size.width / Math.max(size.height, 1);
+    if (cam.near < 0.1) cam.near = 0.1;
     cam.updateProjectionMatrix();
     set({ camera: cam });
   }, [gltf, set, size.width, size.height]);
@@ -73,15 +192,30 @@ function PatientMesh({ skinHex }: { skinHex: string }) {
   return <primitive object={gltf.scene} />;
 }
 
+// Plays an action once on the rising edge of `active`. Forward-only — does
+// nothing on the falling edge (the paired clip handles the return).
+function useOneShotOnRise(action: AnimationAction | null, active: boolean) {
+  const prev = useRef(false);
+  useEffect(() => {
+    if (!action) return;
+    const rising = active && !prev.current;
+    prev.current = active;
+    if (rising) {
+      action.setLoop(LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.timeScale = 1;
+      action.reset().play();
+    }
+  }, [action, active]);
+}
+
 // ─── Top-level component ────────────────────────────────────────────────────
 export default function Patient3D({ className }: { className?: string }) {
-  const { patientState: s } = useSim();
+  const { patientState: s, elapsedSeconds } = useSim();
   const [modelMissing, setModelMissing] = useState(false);
 
   const skinHex = skinColor(s);
 
-  // HEAD request to check the model exists before trying to render the Canvas;
-  // avoids a noisy 404 + suspense error every render when the file isn't there.
   useEffect(() => {
     let cancelled = false;
     fetch(PATIENT_MODEL_URL, { method: 'HEAD' })
@@ -100,7 +234,7 @@ export default function Patient3D({ className }: { className?: string }) {
         <ambientLight intensity={0.6} />
         <directionalLight position={[3, 4, 2]} intensity={0.9} />
         <Suspense fallback={null}>
-          <PatientMesh skinHex={skinHex} />
+          <PatientMesh state={s} elapsedSeconds={elapsedSeconds} skinHex={skinHex} />
           <Environment preset="studio" />
         </Suspense>
       </Canvas>
@@ -108,17 +242,16 @@ export default function Patient3D({ className }: { className?: string }) {
   );
 }
 
-// ─── Skin-colour helper (Generates clean #HEX string for Three.js compatibility) ───
+// ─── Skin-colour helper ─────────────────────────────────────────────────────
 function skinColor(s: PatientState): string {
   const cyanosis = clamp01(s.cyanosis);
   const pallor = clamp01(s.pallor);
   const flushing = clamp01(s.flushing);
-  
+
   const r = Math.round(232 - pallor * 60 + flushing * 20 - cyanosis * 60);
   const g = Math.round(196 - pallor * 40 - cyanosis * 30 - flushing * 10);
   const b = Math.round(176 - pallor * 30 + cyanosis * 60 - flushing * 30);
-  
-  // Converts standard RGB numbers cleanly into a fallback #RRGGBB format
+
   const toHex = (c: number) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, '0');
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
@@ -127,7 +260,7 @@ function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
 }
 
-// ─── 2D SVG fallback (kept from the previous implementation) ────────────────
+// ─── 2D SVG fallback (unchanged) ────────────────────────────────────────────
 function PatientSVGFallback({
   className,
   state: s,
