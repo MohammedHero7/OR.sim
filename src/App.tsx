@@ -14,10 +14,20 @@ import SignInPanel from './components/auth/SignInPanel';
 
 type View = 'scenarios' | 'simulator' | 'library' | 'groups';
 
+// An invite link (?invite=CODE) should land the visitor in the Groups view,
+// where the join prompt lives — otherwise the link silently does nothing.
+function hasInviteParam(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).has('invite');
+  } catch {
+    return false;
+  }
+}
+
 function AppShell() {
   const { selectedScenario, isRunning } = useSim();
   const { user, loading, signOut } = useAuth();
-  const [view, setView] = useState<View>('scenarios');
+  const [view, setView] = useState<View>(() => (hasInviteParam() ? 'groups' : 'scenarios'));
   const [showCompletion, setShowCompletion] = useState(false);
 
   if (loading) {
