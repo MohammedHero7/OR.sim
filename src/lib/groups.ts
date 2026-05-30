@@ -4,7 +4,9 @@
 
 import { 
   collection, 
+  collectionGroup,
   doc, 
+  getDoc,
   getDocs, 
   setDoc, 
   deleteDoc, 
@@ -48,6 +50,9 @@ export interface CaseRecord {
 const KEY_GROUPS = 'monica_groups';
 const KEY_MEMBERS = 'monica_members';
 const KEY_CASES = 'monica_cases';
+// Group ids this browser has joined via an invite — lets students (incl. guests,
+// who have no durable account) find a group again after leaving the detail view.
+const KEY_JOINED = 'monica_joined_group_ids';
 
 function readLocal<T>(key: string): T[] {
   try {
@@ -105,6 +110,86 @@ export async function findGroupByInvite(code: string): Promise<Group | null> {
     handleFirestoreError(error, OperationType.LIST, 'groups');
     return null;
   }
+}
+
+export async function findGroupById(id: string): Promise<Group | null> {
+  try {
+    const snap = await getDoc(doc(db, 'groups', id));
+    if (snap.exists()) return snap.data() as Group;
+    return readLocal<Group>(KEY_GROUPS).find((g) => g.id === id) ?? null;
+  } catch {
+    return readLocal<Group>(KEY_GROUPS).find((g) => g.id === id) ?? null;
+  }
+}
+
+// ── "groups I can see" — owned + joined ──────────────────────────────────────
+
+function getRememberedGroupIds(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(KEY_JOINED) || '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberJoinedGroup(groupId: string): void {
+  try {
+    const ids = getRememberedGroupIds();
+    if (!ids.includes(groupId)) {
+      ids.push(groupId);
+      localStorage.setItem(KEY_JOINED, JSON.stringify(ids));
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Groups this browser has joined via invite (covers guests with no account). */
+export async function listRememberedGroups(): Promise<Group[]> {
+  const ids = getRememberedGroupIds();
+  if (ids.length === 0) return [];
+  const groups = await Promise.all(ids.map((gid) => findGroupById(gid)));
+  return groups.filter((g): g is Group => g !== null);
+}
+
+/**
+ * Groups the user belongs to as a member (found by scanning the `members`
+ * sub-collections). This is what lets a signed-in student who joined via a link
+ * find that group again, instead of it disappearing once they leave the detail
+ * view. Always falls back to the local store rather than throwing, so a missing
+ * Firestore index can't take down the whole Groups page.
+ */
+export async function listMemberGroups(userId: string): Promise<Group[]> {
+  if (!userId) return [];
+  try {
+    const q = query(collectionGroup(db, 'members'), where('userId', '==', userId));
+    const memberSnap = await getDocs(q);
+    const groupIds = Array.from(
+      new Set(memberSnap.docs.map((d) => (d.data() as GroupMember).groupId))
+    );
+    const groups = await Promise.all(groupIds.map((gid) => findGroupById(gid)));
+    return groups.filter((g): g is Group => g !== null);
+  } catch (error) {
+    console.warn('listMemberGroups: falling back to local store', error);
+    const memberGroupIds = new Set(
+      readLocal<GroupMember>(KEY_MEMBERS)
+        .filter((m) => m.userId === userId)
+        .map((m) => m.groupId)
+    );
+    return readLocal<Group>(KEY_GROUPS).filter((g) => memberGroupIds.has(g.id));
+  }
+}
+
+/** Every group the user can see — owned, joined-as-member, and joined-on-this-device — de-duped, newest first. */
+export async function listMyGroups(userId: string): Promise<Group[]> {
+  const [owned, joined, remembered] = await Promise.all([
+    listGroups(userId),
+    listMemberGroups(userId),
+    listRememberedGroups(),
+  ]);
+  const byId = new Map<string, Group>();
+  for (const g of [...owned, ...joined, ...remembered]) byId.set(g.id, g);
+  return Array.from(byId.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function createGroup(
@@ -194,6 +279,10 @@ export async function joinGroup(
     role: 'student',
     joinedAt: new Date().toISOString(),
   };
+
+  // Record locally up-front so the group is reachable again even for guests
+  // (no durable account) or if the Firestore write below fails.
+  rememberJoinedGroup(groupId);
 
   try {
     await setDoc(doc(db, `groups/${groupId}/members`, id), member);
