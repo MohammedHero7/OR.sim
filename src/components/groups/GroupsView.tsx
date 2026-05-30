@@ -12,6 +12,9 @@ import {
   UserPlus,
   ArrowLeft,
   Brain,
+  KeyRound,
+  Crown,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { CustomScenario } from '../../types';
@@ -19,7 +22,7 @@ import {
   Group,
   GroupMember,
   CaseRecord,
-  listGroups,
+  listMyGroups,
   createGroup,
   deleteGroup,
   listMembers,
@@ -45,21 +48,22 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
   const [groups, setGroups] = useState<Group[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showJoinByCode, setShowJoinByCode] = useState(false);
   const [autoJoinNote, setAutoJoinNote] = useState<string | null>(null);
   const [pendingInvite, setPendingInvite] = useState<Group | null>(null);
 
   const refreshGroups = useCallback(async () => {
     if (!user) return;
-    const my = await listGroups(user.id);
-    // Also include any group I joined as a student.
-    setGroups(my);
+    // Owned *and* joined groups, so a group entered via an invite link stays
+    // reachable instead of vanishing once you leave the detail view.
+    setGroups(await listMyGroups(user.id));
   }, [user]);
 
   useEffect(() => {
     refreshGroups();
   }, [refreshGroups]);
 
-  // Detect invite URL and surface a name-prompt modal — the joiner always
+  // Detect an invite URL and surface a name-prompt modal — the joiner always
   // chooses their own display name; the leader cannot pre-fill it.
   useEffect(() => {
     if (!user) return;
@@ -76,21 +80,41 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
     })();
   }, [user]);
 
-  const confirmJoin = useCallback(async (displayName: string) => {
-    if (!user || !pendingInvite) return;
-    const name = displayName.trim() || user.displayName;
-    // Always give guests a fresh per-join id so multiple students from the same
-    // browser/session don't collide on the same member doc.
-    const userId = user.guest ? null : user.id;
-    await joinGroup(pendingInvite.id, name, userId);
-    setActiveGroupId(pendingInvite.id);
-    setAutoJoinNote(`Joined "${pendingInvite.name}" as ${name}.`);
-    setPendingInvite(null);
-    clearInviteFromUrl();
-    refreshGroups();
-  }, [user, pendingInvite, refreshGroups]);
+  const confirmJoin = useCallback(
+    async (displayName: string) => {
+      if (!user || !pendingInvite) return;
+      const name = displayName.trim() || user.displayName;
+      // Signed-in users get a stable member id (their uid) so re-joining is
+      // idempotent; guests get a fresh per-join id.
+      const userId = user.guest ? null : user.id;
+      await joinGroup(pendingInvite.id, name, userId);
+      setActiveGroupId(pendingInvite.id);
+      setAutoJoinNote(`Joined "${pendingInvite.name}" as ${name}.`);
+      setPendingInvite(null);
+      clearInviteFromUrl();
+      refreshGroups();
+    },
+    [user, pendingInvite, refreshGroups]
+  );
 
   if (!user) return null;
+
+  // Groups are Google-only. Guests can use the rest of the app, but anything in
+  // the Group section (creating, joining, cases) requires a real Google account
+  // so membership is durable and shareable across devices.
+  if (user.guest) {
+    return (
+      <div className="h-full overflow-y-auto bg-gradient-to-br from-blue-950 via-slate-900 to-slate-950">
+        <div className="fixed inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse" />
+          <div className="absolute -bottom-32 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse" />
+        </div>
+        <div className="relative z-10 max-w-md mx-auto px-6 py-16">
+          <GoogleSignInGate pendingGroupName={pendingInvite?.name ?? null} />
+        </div>
+      </div>
+    );
+  }
 
   const activeGroup = groups.find((g) => g.id === activeGroupId);
 
@@ -105,62 +129,109 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
       <div className="relative z-10 max-w-6xl mx-auto px-6 py-8">
         {!activeGroup ? (
           <>
-            <div className="flex items-center justify-between mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center shadow-lg">
                   <Users size={22} className="text-white" />
                 </div>
                 <div>
-                  <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">Groups & Cases</h1>
+                  <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">
+                    Groups &amp; Cases
+                  </h1>
                   <p className="text-xs text-slate-400 mt-0.5">Organize scenarios and track student progress</p>
                 </div>
               </div>
-              <button
-                onClick={() => setShowCreate(true)}
-                className="flex items-center gap-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg shadow-purple-500/30 transition-all transform hover:scale-105"
-              >
-                <Plus size={16} /> New Group
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowJoinByCode(true)}
+                  className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
+                >
+                  <KeyRound size={16} /> Join with a code
+                </button>
+                <button
+                  onClick={() => setShowCreate(true)}
+                  className="flex items-center gap-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg shadow-purple-500/30 transition-all transform hover:scale-105"
+                >
+                  <Plus size={16} /> New Group
+                </button>
+              </div>
             </div>
 
             {autoJoinNote && (
-              <div className="mb-6 rounded-xl border border-emerald-400/50 bg-emerald-500/20 backdrop-blur-sm px-4 py-3 text-sm text-emerald-200">
-                ✓ {autoJoinNote}
+              <div className="mb-6 rounded-xl border border-emerald-400/50 bg-emerald-500/20 backdrop-blur-sm px-4 py-3 text-sm text-emerald-200 flex items-center justify-between gap-3">
+                <span>✓ {autoJoinNote}</span>
+                <button
+                  onClick={() => setAutoJoinNote(null)}
+                  className="text-emerald-200/70 hover:text-emerald-100"
+                  aria-label="Dismiss"
+                >
+                  <X size={14} />
+                </button>
               </div>
             )}
 
-            <p className="text-sm text-slate-300 mb-8">
-              Create a group to organize scenarios for your trainees, share an invite link,
-              and track which cases each student is working through.
+            <p className="text-sm text-slate-300 mb-8 max-w-2xl">
+              Create a group to organize scenarios for your trainees and share an invite link — each
+              person picks their own name as they join. Trainees can also hop in from another group's
+              link or by entering its code.
             </p>
 
             {groups.length === 0 ? (
               <div className="bg-white/5 rounded-xl border border-white/20 backdrop-blur-sm p-12 text-center">
                 <Users size={32} className="mx-auto text-slate-400 mb-3" />
-                <p className="text-sm text-slate-300">
-                  No groups yet. Create one to get started.
+                <p className="text-sm text-slate-300 mb-5">
+                  No groups yet. Create one to get started, or join an existing group with its code.
                 </p>
+                <div className="flex items-center justify-center gap-2">
+                  <button
+                    onClick={() => setShowCreate(true)}
+                    className="flex items-center gap-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg shadow-purple-500/30 transition-all"
+                  >
+                    <Plus size={16} /> New Group
+                  </button>
+                  <button
+                    onClick={() => setShowJoinByCode(true)}
+                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
+                  >
+                    <KeyRound size={16} /> Join with a code
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {groups.map((g) => (
-                  <button
-                    key={g.id}
-                    onClick={() => setActiveGroupId(g.id)}
-                    className="text-left bg-gradient-to-br from-white/10 to-white/5 rounded-xl border border-white/20 hover:border-purple-400/50 hover:bg-white/15 shadow-lg hover:shadow-purple-500/20 transition-all transform hover:scale-105 p-5"
-                  >
-                    <div className="font-bold text-white text-lg">{g.name}</div>
-                    <div className="text-xs text-slate-400 mt-1">
-                      Owner: <span className="text-slate-300 font-semibold">{g.ownerName}</span>
-                    </div>
-                    <div className="text-xs text-slate-400 mt-2">
-                      Code: <span className="font-mono text-purple-300 font-bold">{g.inviteCode}</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs text-purple-300 mt-4 font-semibold hover:text-purple-200">
-                      Manage <ChevronRight size={12} />
-                    </div>
-                  </button>
-                ))}
+                {groups.map((g) => {
+                  const owned = g.ownerId === user.id;
+                  return (
+                    <button
+                      key={g.id}
+                      onClick={() => setActiveGroupId(g.id)}
+                      className="text-left bg-gradient-to-br from-white/10 to-white/5 rounded-xl border border-white/20 hover:border-purple-400/50 hover:bg-white/15 shadow-lg hover:shadow-purple-500/20 transition-all transform hover:scale-105 p-5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-bold text-white text-lg">{g.name}</div>
+                        <span
+                          className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                            owned
+                              ? 'bg-amber-400/20 text-amber-200 border border-amber-300/30'
+                              : 'bg-blue-400/20 text-blue-200 border border-blue-300/30'
+                          }`}
+                        >
+                          {owned ? <Crown size={10} /> : <UserPlus size={10} />}
+                          {owned ? 'Owner' : 'Joined'}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400 mt-1">
+                        Owner: <span className="text-slate-300 font-semibold">{g.ownerName}</span>
+                      </div>
+                      <div className="text-xs text-slate-400 mt-2">
+                        Code: <span className="font-mono text-purple-300 font-bold">{g.inviteCode}</span>
+                      </div>
+                      <div className="flex items-center gap-1 text-xs text-purple-300 mt-4 font-semibold">
+                        {owned ? 'Manage' : 'Open'} <ChevronRight size={12} />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -171,6 +242,16 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
                   setShowCreate(false);
                   setActiveGroupId(g.id);
                   refreshGroups();
+                }}
+              />
+            )}
+
+            {showJoinByCode && (
+              <JoinByCodeModal
+                onClose={() => setShowJoinByCode(false)}
+                onResolved={(g) => {
+                  setShowJoinByCode(false);
+                  setPendingInvite(g);
                 }}
               />
             )}
@@ -199,6 +280,98 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
             }}
           />
         )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | null }) {
+  const { signInWithGoogle } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function go() {
+    setBusy(true);
+    setError(null);
+    const result = await signInWithGoogle();
+    setBusy(false);
+    if (!result.ok) setError(result.error ?? 'Sign-in failed');
+  }
+
+  return (
+    <div className="bg-white/5 rounded-2xl border border-white/15 backdrop-blur-sm p-8 text-center shadow-2xl">
+      <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center shadow-lg mb-4">
+        <Lock size={22} className="text-white" />
+      </div>
+      <h1 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">
+        {pendingGroupName ? 'Sign in to join this group' : 'Groups require a Google account'}
+      </h1>
+      <p className="text-sm text-slate-300 mt-2">
+        {pendingGroupName ? (
+          <>
+            You've been invited to <span className="font-semibold text-white">"{pendingGroupName}"</span>. Sign in
+            with Google to join — group membership stays with your account across devices.
+          </>
+        ) : (
+          <>
+            You're currently in as a guest. Groups and shared cases are saved to your Google account so they're
+            available wherever you sign in. Sign in with Google to continue.
+          </>
+        )}
+      </p>
+
+      <button
+        onClick={go}
+        disabled={busy}
+        className="mt-6 w-full flex items-center justify-center gap-3 bg-white hover:bg-slate-100 text-slate-800 rounded-lg py-2.5 px-4 text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        <GoogleLogo />
+        {busy ? 'Signing in…' : 'Continue with Google'}
+      </button>
+
+      {error && <div className="mt-4 text-xs text-red-400">{error}</div>}
+
+      <p className="mt-4 text-xs text-slate-500">
+        You can keep exploring scenarios and the library as a guest — only the Group section needs Google.
+      </p>
+    </div>
+  );
+}
+
+function GoogleLogo() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.6-6 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 16 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 10-2 13.6-5.3l-6.3-5.2C29.2 35 26.7 36 24 36c-5.2 0-9.7-3.4-11.3-8l-6.5 5C9.6 39.6 16.3 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.2 4.2-4 5.5l6.3 5.2C41.9 35.6 44 30.2 44 24c0-1.2-.1-2.4-.4-3.5z" />
+    </svg>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+function ModalShell({
+  children,
+  onClose,
+  maxWidth = 'max-w-md',
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+  maxWidth?: string;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className={`bg-gradient-to-br from-slate-800/95 to-slate-900/95 rounded-xl ${maxWidth} w-full p-6 shadow-2xl border border-white/20 max-h-[85vh] overflow-y-auto`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
       </div>
     </div>
   );
@@ -237,41 +410,116 @@ function CreateGroupModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="bg-gradient-to-br from-slate-800/95 to-slate-900/95 rounded-xl max-w-md w-full p-6 shadow-2xl border border-white/20"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between mb-4">
-          <h2 className="text-lg font-bold text-white">Create a Group</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
-            <X size={18} />
-          </button>
-        </div>
-        <input
-          type="text"
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-          placeholder='e.g. "CA-1 Spring Block 2026"'
-          className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
-        />
-        {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
-        <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium">
-            Cancel
-          </button>
-          <button
-            onClick={submit}
-            disabled={busy}
-            className="px-4 py-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all shadow-lg shadow-purple-500/30"
-          >
-            Create
-          </button>
-        </div>
+    <ModalShell onClose={onClose}>
+      <div className="flex items-start justify-between mb-4">
+        <h2 className="text-lg font-bold text-white">Create a Group</h2>
+        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+          <X size={18} />
+        </button>
       </div>
-    </div>
+      <input
+        type="text"
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && submit()}
+        placeholder='e.g. "CA-1 Spring Block 2026"'
+        className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
+      />
+      {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+      <div className="mt-5 flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={submit}
+          disabled={busy}
+          className="px-4 py-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all shadow-lg shadow-purple-500/30"
+        >
+          Create
+        </button>
+      </div>
+    </ModalShell>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+function JoinByCodeModal({
+  onClose,
+  onResolved,
+}: {
+  onClose: () => void;
+  onResolved: (g: Group) => void;
+}) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    const c = code.trim().toUpperCase();
+    if (!c) {
+      setError('Enter an invite code.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const g = await findGroupByInvite(c);
+      if (!g) {
+        setError(`No group found for code "${c}".`);
+        return;
+      }
+      onResolved(g);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ModalShell onClose={onClose}>
+      <div className="flex items-start justify-between mb-1">
+        <h2 className="text-lg font-bold text-white flex items-center gap-2">
+          <KeyRound size={16} /> Join with a code
+        </h2>
+        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+          <X size={18} />
+        </button>
+      </div>
+      <p className="text-xs text-slate-400 mb-4">
+        Enter the invite code your group leader shared with you.
+      </p>
+      <input
+        type="text"
+        autoFocus
+        value={code}
+        onChange={(e) => setCode(e.target.value.toUpperCase())}
+        onKeyDown={(e) => e.key === 'Enter' && submit()}
+        placeholder="e.g. 7F3A9C2D"
+        className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 font-mono tracking-widest uppercase focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
+      />
+      {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+      <div className="mt-5 flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={submit}
+          disabled={busy || !code.trim()}
+          className="px-4 py-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all shadow-lg shadow-purple-500/30"
+        >
+          Continue
+        </button>
+      </div>
+    </ModalShell>
   );
 }
 
@@ -290,6 +538,7 @@ function GroupDetail({
   onDeleted: () => void;
   onOpenSimulator: () => void;
 }) {
+  const { user } = useAuth();
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [cases, setCases] = useState<CaseRecord[]>([]);
   const [customScenarios, setCustomScenarios] = useState<CustomScenario[]>([]);
@@ -313,21 +562,24 @@ function GroupDetail({
     <>
       <button
         onClick={onBack}
-        className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 mb-2"
+        className="flex items-center gap-1 text-xs text-slate-400 hover:text-white mb-3 transition-colors"
       >
         <ArrowLeft size={12} /> All groups
       </button>
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">{group.name}</h1>
-          <div className="text-xs text-gray-500">
-            Invite code <span className="font-mono">{group.inviteCode}</span> · Owner {group.ownerName}
+          <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">
+            {group.name}
+          </h1>
+          <div className="text-xs text-slate-400 mt-1">
+            Invite code <span className="font-mono text-purple-300">{group.inviteCode}</span> · Owner{' '}
+            <span className="text-slate-300">{group.ownerName}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setShowInvite(true)}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-3 py-2 rounded-lg"
+            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-3 py-2 rounded-lg shadow-lg shadow-emerald-500/20 transition-all"
           >
             <UserPlus size={14} /> Invite
           </button>
@@ -335,13 +587,13 @@ function GroupDetail({
             <>
               <button
                 onClick={() => setShowScenarioBuilder(true)}
-                className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-3 py-2 rounded-lg"
+                className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-3 py-2 rounded-lg transition-all"
               >
                 <Plus size={14} /> New Scenario
               </button>
               <button
                 onClick={() => setShowAIGenerator(true)}
-                className="flex items-center gap-1.5 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-400 hover:to-purple-500 text-white text-sm font-bold px-3 py-2 rounded-lg shadow-lg shadow-blue-500/30"
+                className="flex items-center gap-1.5 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-400 hover:to-purple-500 text-white text-sm font-bold px-3 py-2 rounded-lg shadow-lg shadow-blue-500/30 transition-all"
               >
                 <Brain size={14} /> AI Generate
               </button>
@@ -352,7 +604,7 @@ function GroupDetail({
                     onDeleted();
                   }
                 }}
-                className="flex items-center gap-1.5 border border-red-300 text-red-700 hover:bg-red-50 text-sm font-semibold px-3 py-2 rounded-lg"
+                className="flex items-center gap-1.5 border border-red-400/40 text-red-300 hover:bg-red-500/10 text-sm font-semibold px-3 py-2 rounded-lg transition-all"
               >
                 <Trash2 size={14} /> Delete
               </button>
@@ -364,28 +616,38 @@ function GroupDetail({
       {/* Members */}
       <Card title="Members" subtitle={`${members.length} ${members.length === 1 ? 'person' : 'people'}`}>
         {members.length === 0 ? (
-          <p className="text-sm text-gray-500">No members yet — share the invite link.</p>
+          <p className="text-sm text-slate-400">No members yet — share the invite link.</p>
         ) : (
-          <ul className="divide-y divide-gray-100">
-            {members.map((m) => (
-              <li key={m.id} className="flex items-center justify-between py-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">
-                    {m.displayName.slice(0, 1).toUpperCase()}
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-gray-800">{m.displayName}</div>
-                    <div className="text-xs text-gray-500 capitalize">
-                      {m.role}
-                      {!m.userId && ' · guest'}
+          <ul className="divide-y divide-white/10">
+            {members.map((m) => {
+              const isYou = !!user && m.userId === user.id;
+              return (
+                <li key={m.id} className="flex items-center justify-between py-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 text-white flex items-center justify-center font-bold text-sm">
+                      {m.displayName.slice(0, 1).toUpperCase()}
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold text-white flex items-center gap-1.5">
+                        {m.displayName}
+                        {isYou && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-400/15 border border-emerald-300/30 rounded-full px-1.5 py-0.5">
+                            you
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-400 capitalize">
+                        {m.role}
+                        {!m.userId && ' · guest'}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="text-xs text-gray-400">
-                  joined {new Date(m.joinedAt).toLocaleDateString()}
-                </div>
-              </li>
-            ))}
+                  <div className="text-xs text-slate-500">
+                    joined {new Date(m.joinedAt).toLocaleDateString()}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>
@@ -398,7 +660,7 @@ function GroupDetail({
           isOwner && (
             <button
               onClick={() => setShowAddCase(true)}
-              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg"
+              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all"
             >
               <Plus size={12} /> Add case
             </button>
@@ -406,8 +668,8 @@ function GroupDetail({
         }
       >
         {cases.length === 0 ? (
-          <p className="text-sm text-gray-500">
-            No cases yet. Add one — pick a scenario and (optionally) a regional technique.
+          <p className="text-sm text-slate-400">
+            No cases yet. {isOwner ? 'Add one — pick a scenario and (optionally) a regional technique.' : 'Your group leader hasn\u2019t added any cases yet.'}
           </p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -486,11 +748,11 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4 mb-4">
-      <div className="flex items-center justify-between mb-2">
+    <div className="bg-white/5 rounded-xl border border-white/15 backdrop-blur-sm p-4 mb-4">
+      <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="font-bold text-gray-900">{title}</h2>
-          {subtitle && <div className="text-xs text-gray-500">{subtitle}</div>}
+          <h2 className="font-bold text-white">{title}</h2>
+          {subtitle && <div className="text-xs text-slate-400">{subtitle}</div>}
         </div>
         {action}
       </div>
@@ -507,70 +769,67 @@ function InviteModal({ group, onClose }: { group: Group; onClose: () => void }) 
   const url = buildInviteUrl(group.inviteCode);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="bg-white rounded-xl max-w-lg w-full p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between mb-3">
-          <div>
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              <Link2 size={16} /> Invite to {group.name}
-            </h2>
-            <p className="text-xs text-gray-500 mt-1">
-              Share this link with as many students as you like — each one will be
-              asked to enter their own name when they join.
-            </p>
-          </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
-            <X size={18} />
+    <ModalShell onClose={onClose} maxWidth="max-w-lg">
+      <div className="flex items-start justify-between mb-3">
+        <div>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <Link2 size={16} /> Invite to {group.name}
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            Anyone who opens this link is asked for their name, then dropped straight into the
+            group. Share it with as many trainees as you like.
+          </p>
+        </div>
+        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+          <X size={18} />
+        </button>
+      </div>
+
+      <div className="mt-3">
+        <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Invite link</label>
+        <div className="mt-1 flex gap-2">
+          <input
+            readOnly
+            value={url}
+            onFocus={(e) => e.currentTarget.select()}
+            className="flex-1 min-w-0 px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-slate-200 font-mono"
+          />
+          <button
+            onClick={async () => {
+              await navigator.clipboard.writeText(url);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+            className="flex items-center gap-1 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition-all shrink-0"
+          >
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
+      </div>
 
-        <div className="mt-3">
-          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
-            Invite URL
-          </label>
-          <div className="mt-1 flex gap-2">
-            <input
-              readOnly
-              value={url}
-              className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 font-mono"
-            />
-            <button
-              onClick={async () => {
-                await navigator.clipboard.writeText(url);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-              className="flex items-center gap-1 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg"
-            >
-              {copied ? <Check size={14} /> : <Copy size={14} />}
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
+      <div className="mt-4 rounded-lg border border-white/15 bg-white/5 p-3 text-xs text-slate-300">
+        <div className="font-semibold mb-1 flex items-center gap-1.5 text-slate-200">
+          <Clipboard size={12} /> No link? Share the code
         </div>
-
-        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600">
-          <div className="font-semibold mb-1 flex items-center gap-1.5">
-            <Clipboard size={12} /> Or share the code directly
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="font-mono text-base text-gray-900">{group.inviteCode}</div>
-            <button
-              onClick={async () => {
-                await navigator.clipboard.writeText(group.inviteCode);
-                setCodeCopied(true);
-                setTimeout(() => setCodeCopied(false), 1500);
-              }}
-              className="text-xs text-blue-600 hover:text-blue-700 font-semibold"
-            >
-              {codeCopied ? 'Copied' : 'Copy code'}
-            </button>
-          </div>
+        <p className="text-slate-400 mb-2">
+          Trainees enter this on the Groups page using <span className="text-slate-200 font-semibold">Join with a code</span>.
+        </p>
+        <div className="flex items-center justify-between gap-2">
+          <div className="font-mono text-base text-purple-300 tracking-widest">{group.inviteCode}</div>
+          <button
+            onClick={async () => {
+              await navigator.clipboard.writeText(group.inviteCode);
+              setCodeCopied(true);
+              setTimeout(() => setCodeCopied(false), 1500);
+            }}
+            className="text-xs text-blue-300 hover:text-blue-200 font-semibold"
+          >
+            {codeCopied ? 'Copied' : 'Copy code'}
+          </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -589,52 +848,50 @@ function JoinPromptModal({
 }) {
   const [name, setName] = useState(defaultName);
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl">
-        <div className="flex items-start justify-between mb-3">
-          <div>
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              <UserPlus size={16} /> Join "{group.name}"
-            </h2>
-            <p className="text-xs text-gray-500 mt-1">
-              Enter the name you'd like to appear under in the group roster.
-            </p>
-          </div>
-          <button onClick={onCancel} className="text-gray-400 hover:text-gray-700">
-            <X size={18} />
-          </button>
+    <ModalShell onClose={onCancel}>
+      <div className="flex items-start justify-between mb-3">
+        <div>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <UserPlus size={16} /> Join "{group.name}"
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            Enter the name you'd like to appear under in the group roster.
+          </p>
         </div>
-
-        <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
-          Your name
-        </label>
-        <input
-          autoFocus
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) onConfirm(name); }}
-          placeholder="e.g. Jane Doe"
-          className="mt-1 w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400"
-        />
-
-        <div className="mt-4 flex gap-2 justify-end">
-          <button
-            onClick={onCancel}
-            className="px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 rounded-lg"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => onConfirm(name)}
-            disabled={!name.trim()}
-            className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:bg-gray-300 disabled:cursor-not-allowed rounded-lg"
-          >
-            Join group
-          </button>
-        </div>
+        <button onClick={onCancel} className="text-slate-400 hover:text-slate-200 transition-colors">
+          <X size={18} />
+        </button>
       </div>
-    </div>
+
+      <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Your name</label>
+      <input
+        autoFocus
+        type="text"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && name.trim()) onConfirm(name);
+        }}
+        placeholder="e.g. Jane Doe"
+        className="mt-1 w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
+      />
+
+      <div className="mt-5 flex gap-2 justify-end">
+        <button
+          onClick={onCancel}
+          className="px-4 py-2 text-sm font-medium text-slate-400 hover:text-slate-200 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={() => onConfirm(name)}
+          disabled={!name.trim()}
+          className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-lg shadow-purple-500/30 transition-all"
+        >
+          Join group
+        </button>
+      </div>
+    </ModalShell>
   );
 }
 
@@ -674,120 +931,123 @@ function AddCaseModal({
     }
   }
 
+  const selectClass =
+    'w-full px-3 py-2 text-sm bg-slate-800 border border-white/20 rounded-lg text-white focus:outline-none focus:border-purple-400/50';
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="bg-white rounded-xl max-w-lg w-full p-5 shadow-2xl max-h-[85vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between mb-3">
-          <h2 className="text-lg font-bold">Add a case</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
-            <X size={18} />
-          </button>
-        </div>
+    <ModalShell onClose={onClose} maxWidth="max-w-lg">
+      <div className="flex items-start justify-between mb-3">
+        <h2 className="text-lg font-bold text-white">Add a case</h2>
+        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+          <X size={18} />
+        </button>
+      </div>
 
-        <Field label="Title">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder='e.g. "Hip arthroplasty under spinal"'
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400"
-          />
-        </Field>
+      <Field label="Title">
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder='e.g. "Hip arthroplasty under spinal"'
+          className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15"
+        />
+      </Field>
 
-        <Field label="Clinical scenario">
-          <select
-            value={scenarioId}
-            onChange={(e) => setScenarioId(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400 bg-white"
-          >
-            <optgroup label="Built-in scenarios">
-              {SCENARIOS.map((s) => (
+      <Field label="Clinical scenario">
+        <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} className={selectClass}>
+          <optgroup label="Built-in scenarios">
+            {SCENARIOS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} — {s.difficulty}
+              </option>
+            ))}
+          </optgroup>
+          {customScenarios.length > 0 && (
+            <optgroup label="Custom scenarios">
+              {customScenarios.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} — {s.difficulty}
+                  {s.name} — {s.difficulty} (Custom)
                 </option>
               ))}
             </optgroup>
-            {customScenarios.length > 0 && (
-              <optgroup label="Custom scenarios">
-                {customScenarios.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} — {s.difficulty} (Custom)
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </Field>
+          )}
+        </select>
+      </Field>
 
-        <Field label="Regional anesthesia (optional)">
-          <select
-            value={regionalId}
-            onChange={(e) => setRegionalId(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400 bg-white"
-          >
-            <option value="">— None —</option>
-            <optgroup label="Neuraxial">
-              {REGIONAL_TECHNIQUES.filter((r) => r.category === 'neuraxial').map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Upper limb">
-              {REGIONAL_TECHNIQUES.filter((r) => r.category === 'upper_limb').map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Lower limb">
-              {REGIONAL_TECHNIQUES.filter((r) => r.category === 'lower_limb').map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Truncal / abdominal">
-              {REGIONAL_TECHNIQUES.filter((r) => r.category === 'truncal').map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Head & neck">
-              {REGIONAL_TECHNIQUES.filter((r) => r.category === 'head_neck').map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </optgroup>
-          </select>
-        </Field>
+      <Field label="Regional anesthesia (optional)">
+        <select value={regionalId} onChange={(e) => setRegionalId(e.target.value)} className={selectClass}>
+          <option value="">— None —</option>
+          <optgroup label="Neuraxial">
+            {REGIONAL_TECHNIQUES.filter((r) => r.category === 'neuraxial').map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Upper limb">
+            {REGIONAL_TECHNIQUES.filter((r) => r.category === 'upper_limb').map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Lower limb">
+            {REGIONAL_TECHNIQUES.filter((r) => r.category === 'lower_limb').map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Truncal / abdominal">
+            {REGIONAL_TECHNIQUES.filter((r) => r.category === 'truncal').map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Head & neck">
+            {REGIONAL_TECHNIQUES.filter((r) => r.category === 'head_neck').map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+      </Field>
 
-        <Field label="Notes (optional)">
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={3}
-            placeholder="Any extra context for the trainee — patient factors, learning objectives…"
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400"
-          />
-        </Field>
+      <Field label="Notes (optional)">
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={3}
+          placeholder="Any extra context for the trainee — patient factors, learning objectives…"
+          className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15"
+        />
+      </Field>
 
-        <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800">
-            Cancel
-          </button>
-          <button
-            onClick={submit}
-            disabled={busy || !title.trim()}
-            className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg disabled:opacity-50"
-          >
-            Create case
-          </button>
-        </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-3 py-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={submit}
+          disabled={busy || !title.trim()}
+          className="px-4 py-1.5 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-semibold rounded-lg disabled:opacity-50 transition-all"
+        >
+          Create case
+        </button>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mb-3">
-      <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">
+      <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
         {label}
       </label>
       {children}
@@ -819,33 +1079,31 @@ function CaseCard({
   const { startSimulation, setActiveGroupCase } = useSim();
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-white p-3">
+    <div className="rounded-lg border border-white/15 bg-white/5 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-bold text-gray-900 truncate">{caseRec.title}</div>
-          <div className="text-xs text-gray-500">
+          <div className="font-bold text-white truncate">{caseRec.title}</div>
+          <div className="text-xs text-slate-400">
             {scenario?.name ?? 'Unknown scenario'} · {scenario?.difficulty ?? '?'}
           </div>
         </div>
         {isOwner && (
-          <button onClick={onDelete} className="text-gray-400 hover:text-red-600">
+          <button onClick={onDelete} className="text-slate-500 hover:text-red-400 transition-colors">
             <Trash2 size={14} />
           </button>
         )}
       </div>
       {regional && (
-        <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-700 text-xs">
+        <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fuchsia-400/15 border border-fuchsia-300/30 text-fuchsia-200 text-xs">
           {regional.name}
         </div>
       )}
-      {caseRec.notes && (
-        <p className="mt-2 text-xs text-gray-600 line-clamp-3">{caseRec.notes}</p>
-      )}
-      <div className="mt-3 flex justify-end gap-2">
+      {caseRec.notes && <p className="mt-2 text-xs text-slate-300 line-clamp-3">{caseRec.notes}</p>}
+      <div className="mt-3 flex justify-end gap-3">
         {isOwner && (
           <button
             onClick={() => onShowAttempts(caseRec.id)}
-            className="text-xs font-semibold text-purple-700 hover:text-purple-900"
+            className="text-xs font-semibold text-purple-300 hover:text-purple-200"
           >
             Attempts
           </button>
@@ -859,7 +1117,7 @@ function CaseCard({
             }
           }}
           disabled={!scenario}
-          className="text-xs font-semibold text-blue-700 hover:text-blue-900 disabled:opacity-50"
+          className="text-xs font-semibold text-blue-300 hover:text-blue-200 disabled:opacity-50"
         >
           Run case →
         </button>
