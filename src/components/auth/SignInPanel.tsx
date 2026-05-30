@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LogIn, User } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
-import { findGroupByInvite, joinGroup, readInviteFromUrl, clearInviteFromUrl } from '../../lib/groups';
+import { findGroupByInvite, readInviteFromUrl } from '../../lib/groups';
 
 export default function SignInPanel() {
   const { signInWithGoogle, signInAsGuest } = useAuth();
@@ -36,14 +36,10 @@ export default function SignInPanel() {
       return;
     }
     setError(null);
+    // Just sign in. If there's a pending invite, GroupsView handles the join
+    // (and the display-name prompt) once the app loads — keeping a single,
+    // consistent join path for both guest and Google sign-in.
     signInAsGuest(name);
-    if (inviteCode) {
-      const g = await findGroupByInvite(inviteCode);
-      if (g) {
-        await joinGroup(g.id, name.trim(), null);
-      }
-      clearInviteFromUrl();
-    }
   }
 
   return (
@@ -63,7 +59,9 @@ export default function SignInPanel() {
             <div className="text-blue-800">
               {inviteGroupName ? `Group: "${inviteGroupName}"` : `Invite code: ${inviteCode}`}
               <br />
-              <span className="text-xs text-blue-700">You'll choose your display name after signing in.</span>
+              <span className="text-xs text-blue-700">
+                Sign in with Google to join — you'll choose your display name next.
+              </span>
             </div>
           </div>
         )}
@@ -103,13 +101,16 @@ export default function SignInPanel() {
               onClick={onGuest}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition-colors"
             >
-              {inviteCode ? 'Join group' : 'Enter'}
+              Enter
             </button>
           </div>
-          {!inviteCode && (
+          {inviteCode ? (
             <p className="mt-2 text-xs text-gray-500">
-              Guest mode keeps everything in your browser. To create groups across devices,
-              sign in with Google.
+              Guests can't join groups — sign in with Google above to join "{inviteGroupName ?? 'this group'}".
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-gray-500">
+              Guest mode keeps everything in your browser. To create or join groups, sign in with Google.
             </p>
           )}
         </div>
