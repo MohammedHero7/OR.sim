@@ -39,7 +39,7 @@ import { AnimationAction, Color, LoopOnce, PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 
-const PATIENT_MODEL_URL = '/patient/Patient.glb';
+const PATIENT_MODEL_URL = 'https://github.com/MohammedHero7/OR.sim/releases/download/Patients/Patient.glb';
 
 // Match Blender clip names case-insensitively so re-export ".001" suffixes are
 // tolerated. If you rename clips in Blender, update only these regexes.
