@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, LayoutGrid, List, BookOpen, Users, LogOut } from 'lucide-react';
+import { LayoutGrid, List, BookOpen, Users, LogOut } from 'lucide-react';
 import { SimulationProvider, useSim } from './context/SimulationContext';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import ScenarioSelector from './components/ScenarioSelector';
@@ -32,8 +32,17 @@ function AppShell() {
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-slate-100 text-gray-500 text-sm">
-        Loading…
+      <div className="h-screen flex flex-col items-center justify-center gap-4 bg-[#0A1212]">
+        <svg viewBox="0 0 240 28" className="w-48 h-7" aria-hidden="true">
+          <path
+            d="M0,16 L40,16 L45,4 L50,26 L55,16 L100,16 L105,4 L110,26 L115,16 L160,16 L165,4 L170,26 L175,16 L240,16"
+            fill="none"
+            stroke="#2FE08A"
+            strokeWidth="1.5"
+            className="or-trace"
+          />
+        </svg>
+        <span className="font-mono text-xs tracking-[0.3em] text-[#5E7A77]">LOADING</span>
       </div>
     );
   }
@@ -43,16 +52,25 @@ function AppShell() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-gray-100 lg:overflow-hidden" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
+    <div className="h-screen flex flex-col bg-[#0A1212] lg:overflow-hidden" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
       {/* Top nav bar */}
-      <header className="flex-shrink-0 h-14 bg-gradient-to-r from-blue-950 via-slate-900 to-blue-950 border-b border-blue-500/30 flex items-center justify-between px-6 z-20 shadow-lg">
+      <header className="flex-shrink-0 h-14 bg-[#0C1616] border-b border-[rgba(148,196,189,0.12)] flex items-center justify-between px-4 sm:px-6 z-20">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-blue-500 flex items-center justify-center shadow-lg">
-            <Heart size={18} className="text-white" />
+          <div className="w-8 h-8 rounded-md border border-[rgba(47,224,138,0.4)] bg-[rgba(47,224,138,0.08)] flex items-center justify-center">
+            <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" aria-hidden="true">
+              <polyline
+                points="1,10 5,10 6.5,7 8.5,14 10,4 11.5,10 17,10"
+                fill="none"
+                stroke="#2FE08A"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </svg>
           </div>
-          <div>
-            <span className="text-white text-sm font-black tracking-tight">MedSick</span>
-            <span className="text-blue-300 text-xs hidden sm:block">Anesthesia OR Simulator</span>
+          <div className="leading-tight">
+            <span className="font-display text-white text-sm font-bold tracking-tight block">MedSick</span>
+            <span className="font-mono text-[9px] tracking-[0.2em] text-[#5E7A77] hidden sm:block">ANESTHESIA OR SIMULATOR</span>
           </div>
         </div>
 
@@ -92,52 +110,52 @@ function AppShell() {
             label="Groups"
           />
           {/* User chip */}
-          <div className="hidden sm:flex items-center gap-2 ml-3 px-3 py-1.5 rounded-lg bg-white/10 border border-blue-400/30 backdrop-blur-sm">
+          <div className="hidden sm:flex items-center gap-2 ml-3 px-3 py-1.5 rounded-md bg-[rgba(148,196,189,0.06)] border border-[rgba(148,196,189,0.14)]">
             {user.avatarUrl ? (
-              <img src={user.avatarUrl} alt="" className="w-5 h-5 rounded-full ring-1 ring-blue-300/50" />
+              <img src={user.avatarUrl} alt="" className="w-5 h-5 rounded-full ring-1 ring-[rgba(148,196,189,0.3)]" />
             ) : (
-              <div className="w-5 h-5 rounded-full bg-gradient-to-br from-blue-400 to-emerald-400 text-white text-xs flex items-center justify-center font-bold">
+              <div className="w-5 h-5 rounded-full bg-[rgba(47,224,138,0.15)] border border-[rgba(47,224,138,0.4)] text-[#2FE08A] text-[10px] flex items-center justify-center font-bold">
                 {user.displayName.slice(0, 1).toUpperCase()}
               </div>
             )}
-            <span className="text-xs text-slate-200 font-medium">{user.displayName}</span>
+            <span className="text-xs text-[#C4D8D5] font-medium">{user.displayName}</span>
             {user.guest && (
-              <span className="text-xs text-amber-300 italic font-semibold">guest</span>
+              <span className="font-mono text-[9px] tracking-wider text-[#F5B83D]">GUEST</span>
             )}
             <button
               onClick={signOut}
-              className="ml-1 text-xs text-slate-400 hover:text-emerald-300 transition-colors"
+              className="or-focus ml-1 text-[#6B8783] hover:text-[#2FE08A] transition-colors"
               title="Sign out"
             >
               <LogOut size={12} />
             </button>
           </div>
           {isRunning && (
-            <div className="ml-3 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-xs text-emerald-300">
-              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="hidden sm:block font-semibold">{selectedScenario?.name}</span>
+            <div className="ml-3 flex items-center gap-2 px-3 py-1.5 rounded-md bg-[rgba(47,224,138,0.08)] border border-[rgba(47,224,138,0.4)] text-xs text-[#9FF0C8]">
+              <div className="w-1.5 h-1.5 rounded-full bg-[#2FE08A] animate-pulse" />
+              <span className="hidden sm:block font-mono text-[10px] tracking-wide">{selectedScenario?.name}</span>
             </div>
           )}
         </div>
       </header>
 
       {/* Main content — fixed pane on desktop, scrollable column on mobile/tablet */}
-      <div className="flex-1 overflow-y-auto lg:overflow-hidden bg-gradient-to-br from-blue-950 via-slate-900 to-slate-950">
+      <div className="flex-1 overflow-y-auto lg:overflow-hidden or-scroll bg-[#0A1212]">
         {view === 'library' ? (
           <LibraryView />
         ) : view === 'groups' ? (
           <GroupsView onOpenSimulator={() => setView('simulator')} />
         ) : view === 'scenarios' || !selectedScenario ? (
-          <div className="h-full overflow-y-auto">
+          <div className="h-full overflow-y-auto or-scroll">
             <ScenarioSelector />
             {selectedScenario && (
               <div className="fixed bottom-8 right-8 z-50">
                 <button
                   onClick={() => setView('simulator')}
-                  className="flex items-center gap-2 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-2xl shadow-emerald-500/40 transition-all transform hover:scale-105"
+                  className="or-focus flex items-center gap-2 bg-[#2FE08A] hover:bg-[#4BEAA0] text-[#06140D] px-6 py-3 rounded-lg font-semibold text-sm shadow-[0_0_24px_rgba(47,224,138,0.35)] transition-colors"
                 >
                   <LayoutGrid size={16} />
-                  Open Simulator
+                  Open simulator
                 </button>
               </div>
             )}
@@ -202,11 +220,16 @@ function NavBtn({
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed
-        ${active ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30' : 'text-slate-300 hover:text-white hover:bg-blue-500/20'}`}
+      className={`or-focus relative flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium transition-colors disabled:opacity-35 disabled:cursor-not-allowed
+        ${active ? 'text-[#E8F2F0] bg-[rgba(148,196,189,0.08)]' : 'text-[#7E9A96] hover:text-[#E8F2F0] hover:bg-[rgba(148,196,189,0.05)]'}`}
     >
       {icon}
       {label}
+      <span
+        className={`absolute left-3 right-3 -bottom-[1px] h-[2px] rounded-full transition-opacity ${
+          active ? 'bg-[#2FE08A] opacity-100' : 'opacity-0'
+        }`}
+      />
     </button>
   );
 }
