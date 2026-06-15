@@ -215,7 +215,8 @@ function useOneShotOnRise(action: AnimationAction | null, active: boolean) {
 // ─── Top-level component ────────────────────────────────────────────────────
 export default function Patient3D({ className }: { className?: string }) {
   const { patientState: s, elapsedSeconds } = useSim();
-  const [modelUrl, setModelUrl] = useState<string | null>(null);
+  const [modelUrl, setModelUrl] = useState<string>(FALLBACK_MODEL_URL);
+  const [isLoading, setIsLoading] = useState(true);
 
   const skinHex = skinColor(s);
 
@@ -232,10 +233,12 @@ export default function Patient3D({ className }: { className?: string }) {
           } else {
             setModelUrl(FALLBACK_MODEL_URL);
           }
+          setIsLoading(false);
         }
       } catch {
         if (!cancelled) {
           setModelUrl(FALLBACK_MODEL_URL);
+          setIsLoading(false);
         }
       }
     };
@@ -244,7 +247,7 @@ export default function Patient3D({ className }: { className?: string }) {
     return () => { cancelled = true; };
   }, []);
 
-  if (modelUrl === null) {
+  if (isLoading) {
     return <div className={className} style={{ width: '100%', height: '100%' }} />;
   }
 
@@ -280,7 +283,7 @@ function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
 }
 
-// ──�� 2D SVG fallback (unchanged) ────────────────────────────────────────────
+// ─── 2D SVG fallback (unchanged) ────────────────────────────────────────────
 function PatientSVGFallback({
   className,
   state: s,
