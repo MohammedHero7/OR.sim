@@ -39,7 +39,8 @@ import { AnimationAction, Color, LoopOnce, PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 
-const PATIENT_MODEL_URL = 'https://github.com/MohammedHero7/OR.sim/releases/download/Patients/Patient.glb';
+const PRIMARY_MODEL_URL = '/patient/Patient.glb';
+const FALLBACK_MODEL_URL = 'https://github.com/MohammedHero7/OR.sim/releases/download/Patients/Patient.glb';
 
 // Match Blender clip names case-insensitively so re-export ".001" suffixes are
 // tolerated. If you rename clips in Blender, update only these regexes.
@@ -60,12 +61,14 @@ function PatientMesh({
   state,
   elapsedSeconds,
   skinHex,
+  modelUrl,
 }: {
   state: PatientState;
   elapsedSeconds: number;
   skinHex: string;
+  modelUrl: string;
 }) {
-  const gltf = useLoader(GLTFLoader, PATIENT_MODEL_URL);
+  const gltf = useLoader(GLTFLoader, modelUrl);
   const { set, size } = useThree();
   const { actions, names } = useAnimations(gltf.animations, gltf.scene);
 
@@ -212,20 +215,37 @@ function useOneShotOnRise(action: AnimationAction | null, active: boolean) {
 // ─── Top-level component ────────────────────────────────────────────────────
 export default function Patient3D({ className }: { className?: string }) {
   const { patientState: s, elapsedSeconds } = useSim();
-  const [modelMissing, setModelMissing] = useState(false);
+  const [modelUrl, setModelUrl] = useState<string | null>(null);
 
   const skinHex = skinColor(s);
 
+  // Try to load primary model, fall back to release URL if it fails
   useEffect(() => {
     let cancelled = false;
-    fetch(PATIENT_MODEL_URL, { method: 'HEAD' })
-      .then((r) => { if (!cancelled && !r.ok) setModelMissing(true); })
-      .catch(() => { if (!cancelled) setModelMissing(true); });
+
+    const tryLoadModel = async () => {
+      try {
+        const response = await fetch(PRIMARY_MODEL_URL, { method: 'HEAD' });
+        if (!cancelled) {
+          if (response.ok) {
+            setModelUrl(PRIMARY_MODEL_URL);
+          } else {
+            setModelUrl(FALLBACK_MODEL_URL);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setModelUrl(FALLBACK_MODEL_URL);
+        }
+      }
+    };
+
+    tryLoadModel();
     return () => { cancelled = true; };
   }, []);
 
-  if (modelMissing) {
-    return <PatientSVGFallback className={className} state={s} skinHex={skinHex} />;
+  if (modelUrl === null) {
+    return <div className={className} style={{ width: '100%', height: '100%' }} />;
   }
 
   return (
@@ -234,7 +254,7 @@ export default function Patient3D({ className }: { className?: string }) {
         <ambientLight intensity={0.6} />
         <directionalLight position={[3, 4, 2]} intensity={0.9} />
         <Suspense fallback={null}>
-          <PatientMesh state={s} elapsedSeconds={elapsedSeconds} skinHex={skinHex} />
+          <PatientMesh state={s} elapsedSeconds={elapsedSeconds} skinHex={skinHex} modelUrl={modelUrl} />
           <Environment preset="studio" />
         </Suspense>
       </Canvas>
@@ -260,7 +280,7 @@ function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
 }
 
-// ─── 2D SVG fallback (unchanged) ────────────────────────────────────────────
+// ──�� 2D SVG fallback (unchanged) ────────────────────────────────────────────
 function PatientSVGFallback({
   className,
   state: s,
