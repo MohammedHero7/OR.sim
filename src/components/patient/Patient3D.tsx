@@ -39,7 +39,6 @@ import { AnimationAction, Color, LoopOnce, PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 
-const PRIMARY_MODEL_URL = '/patient/Patient.glb';
 const FALLBACK_MODEL_URL = 'https://github.com/MohammedHero7/OR.sim/releases/download/Patients/Patient.glb';
 
 // Match Blender clip names case-insensitively so re-export ".001" suffixes are
@@ -216,40 +215,8 @@ function useOneShotOnRise(action: AnimationAction | null, active: boolean) {
 export default function Patient3D({ className }: { className?: string }) {
   const { patientState: s, elapsedSeconds } = useSim();
   const [modelUrl, setModelUrl] = useState<string>(FALLBACK_MODEL_URL);
-  const [isLoading, setIsLoading] = useState(true);
 
   const skinHex = skinColor(s);
-
-  // Try to load primary model, fall back to release URL if it fails
-  useEffect(() => {
-    let cancelled = false;
-
-    const tryLoadModel = async () => {
-      try {
-        const response = await fetch(PRIMARY_MODEL_URL, { method: 'HEAD' });
-        if (!cancelled) {
-          if (response.ok) {
-            setModelUrl(PRIMARY_MODEL_URL);
-          } else {
-            setModelUrl(FALLBACK_MODEL_URL);
-          }
-          setIsLoading(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setModelUrl(FALLBACK_MODEL_URL);
-          setIsLoading(false);
-        }
-      }
-    };
-
-    tryLoadModel();
-    return () => { cancelled = true; };
-  }, []);
-
-  if (isLoading) {
-    return <div className={className} style={{ width: '100%', height: '100%' }} />;
-  }
 
   return (
     <div className={className} style={{ width: '100%', height: '100%' }}>
