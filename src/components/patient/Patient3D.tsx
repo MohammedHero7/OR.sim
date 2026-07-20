@@ -43,6 +43,7 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNo
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { Environment, useAnimations } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { AnimationAction, Color, LoopOnce, PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
@@ -73,7 +74,11 @@ function PatientMesh({
   skinHex: string;
   modelUrl: string;
 }) {
-  const gltf = useLoader(GLTFLoader, modelUrl);
+  // The shipped model is meshopt-compressed (EXT_meshopt_compression);
+  // uncompressed models (e.g. the release fallback) load through the same path.
+  const gltf = useLoader(GLTFLoader, modelUrl, (loader) => {
+    (loader as GLTFLoader).setMeshoptDecoder(MeshoptDecoder);
+  });
   const { set, size } = useThree();
   const { actions, names } = useAnimations(gltf.animations, gltf.scene);
 
