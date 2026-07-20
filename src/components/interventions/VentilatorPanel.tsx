@@ -1,6 +1,7 @@
 import { Gauge, Wind, Activity, AlertTriangle } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 import { VentMode } from '../../types';
+import { DarkSlider } from './controls';
 
 const MODES: { id: VentMode; label: string; sub: string }[] = [
   { id: 'VC', label: 'VC', sub: 'Volume Control' },
@@ -17,9 +18,9 @@ export default function VentilatorPanel() {
     s.ventMode === 'VC' ? Math.round((s.ventRR * s.ventTV) / 100) / 10 : null; // L/min, 1 dp
 
   return (
-    <div className="p-3 space-y-4">
+    <div className="p-3 space-y-4 bg-[#0A1212] min-h-full">
       {!ventReady && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900 text-xs flex items-start gap-2">
+        <div className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-3 text-amber-200 text-xs flex items-start gap-2">
           <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
           <div>
             <div className="font-bold">Patient is not intubated.</div>
@@ -39,11 +40,11 @@ export default function VentilatorPanel() {
               key={m.id}
               disabled={!ventReady}
               onClick={() => setVentilator({ ventMode: m.id })}
-              className={`px-2 py-2 rounded border text-left transition-all
+              className={`px-2 py-2 rounded-lg border text-left transition-all
                 ${s.ventMode === m.id
-                  ? 'border-sky-500 bg-sky-50 text-sky-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'}
-                disabled:opacity-40 disabled:cursor-not-allowed`}
+                  ? 'border-sky-400 bg-sky-500/10 text-sky-200 shadow-[0_0_0_1px_rgba(56,189,248,0.3)]'
+                  : 'border-white/10 bg-white/[0.03] text-gray-300 hover:border-white/20'}
+                disabled:opacity-30 disabled:cursor-not-allowed`}
             >
               <div className="text-sm font-bold leading-tight">{m.label}</div>
               <div className="text-xs opacity-70">{m.sub}</div>
@@ -55,7 +56,7 @@ export default function VentilatorPanel() {
       {/* --- Vent settings ---------------------------------------------- */}
       <Section title="Ventilator Settings" icon={<Activity size={12} />}>
         <div className="grid grid-cols-2 gap-3">
-          <SliderRow
+          <DarkSlider
             label="Respiratory Rate"
             unit="/min"
             min={4}
@@ -66,7 +67,7 @@ export default function VentilatorPanel() {
             onChange={(v) => setVentilator({ ventRR: v })}
           />
           {(s.ventMode === 'VC' || s.ventMode === 'SIMV') && (
-            <SliderRow
+            <DarkSlider
               label="Tidal Volume"
               unit="mL"
               min={150}
@@ -78,7 +79,7 @@ export default function VentilatorPanel() {
             />
           )}
           {(s.ventMode === 'PC' || s.ventMode === 'PSV') && (
-            <SliderRow
+            <DarkSlider
               label="Inspiratory Pressure"
               unit="cm H₂O"
               min={5}
@@ -89,7 +90,7 @@ export default function VentilatorPanel() {
               onChange={(v) => setVentilator({ ventPinsp: v })}
             />
           )}
-          <SliderRow
+          <DarkSlider
             label="PEEP"
             unit="cm H₂O"
             min={0}
@@ -99,7 +100,7 @@ export default function VentilatorPanel() {
             value={s.ventPEEP}
             onChange={(v) => setVentilator({ ventPEEP: v })}
           />
-          <SliderRow
+          <DarkSlider
             label="I:E Ratio (1 : x)"
             unit=""
             min={1}
@@ -109,7 +110,7 @@ export default function VentilatorPanel() {
             value={s.ventIE}
             onChange={(v) => setVentilator({ ventIE: v })}
           />
-          <SliderRow
+          <DarkSlider
             label="FiO₂"
             unit="%"
             min={21}
@@ -132,15 +133,15 @@ export default function VentilatorPanel() {
           <button
             onClick={() => performAirwayAction(s.isVentilating ? 'stop_vent' : 'start_vent')}
             disabled={!ventReady}
-            className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors
               ${s.isVentilating
-                ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
-                : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}
-              disabled:opacity-40 disabled:cursor-not-allowed`}
+                ? 'border-red-500/30 bg-red-950/30 text-red-200 hover:bg-red-950/50'
+                : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'}
+              disabled:opacity-30 disabled:cursor-not-allowed`}
           >
             {s.isVentilating ? 'Stop Ventilation' : 'Start Ventilation'}
           </button>
-          {s.isVentilating && <span className="text-xs text-emerald-700 font-semibold">● Active</span>}
+          {s.isVentilating && <span className="text-xs text-emerald-400 font-semibold">● Active</span>}
         </div>
       </Section>
 
@@ -189,7 +190,7 @@ export default function VentilatorPanel() {
           />
         </div>
         <div className="mt-2 text-xs text-gray-500">
-          Total inspired MAC ≈ <span className="font-semibold text-gray-700">
+          Total inspired MAC ≈ <span className="font-semibold text-gray-300">
             {(s.etSevoflurane / 2 + s.etIsoflurane / 1.2 + s.etDesflurane / 6 + s.etN2O / 104).toFixed(2)}
           </span>
           {' '}— surgical anaesthesia targets ~1.0–1.3 MAC.
@@ -209,53 +210,12 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-        {icon}
+    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+      <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+        <span className="text-emerald-400">{icon}</span>
         {title}
       </h3>
       {children}
-    </div>
-  );
-}
-
-function SliderRow({
-  label,
-  unit,
-  min,
-  max,
-  step,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  unit: string;
-  min: number;
-  max: number;
-  step: number;
-  value: number;
-  onChange: (v: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className={disabled ? 'opacity-50' : ''}>
-      <div className="flex justify-between text-xs text-gray-600 mb-0.5">
-        <span>{label}</span>
-        <span className="font-mono text-gray-800">
-          {Number.isInteger(step) ? value : value.toFixed(1)} {unit}
-        </span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="w-full accent-sky-500"
-      />
     </div>
   );
 }
@@ -279,14 +239,15 @@ function AgentDial({
   onChange: (v: number) => void;
   disabled?: boolean;
 }) {
+  const pct = max > min ? (value / max) * 100 : 0;
   return (
-    <div className={`rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 ${disabled ? 'opacity-50' : ''}`}>
+    <div className={`rounded-lg border border-emerald-500/25 bg-emerald-950/25 p-2.5 ${disabled ? 'opacity-50' : ''}`}>
       <div className="flex items-baseline justify-between">
         <div>
-          <div className="text-sm font-semibold text-emerald-900">{label}</div>
-          <div className="text-xs text-emerald-700">{macHint}</div>
+          <div className="text-sm font-semibold text-emerald-200">{label}</div>
+          <div className="text-xs text-emerald-400/70">{macHint}</div>
         </div>
-        <div className="font-mono text-lg text-emerald-900 font-bold">
+        <div className="font-mono text-lg text-emerald-200 font-bold">
           {value.toFixed(1)}<span className="text-xs ml-0.5">%</span>
         </div>
       </div>
@@ -298,9 +259,10 @@ function AgentDial({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="w-full mt-1 accent-emerald-500"
+        className="or-slider w-full mt-2"
+        style={{ ['--accent' as string]: '#34d399', ['--fill' as string]: `${pct}%` }}
       />
-      <div className="flex justify-between text-xs text-emerald-700/70">
+      <div className="flex justify-between text-xs text-emerald-400/60 mt-1">
         <span>OFF</span>
         <span>{max}%</span>
       </div>
@@ -310,9 +272,9 @@ function AgentDial({
 
 function Stat({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
   return (
-    <div className="rounded border border-gray-200 px-2 py-1.5 bg-white">
+    <div className="rounded-lg border border-white/10 px-2 py-1.5 bg-white/[0.03]">
       <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-sm font-mono font-bold ${alert ? 'text-red-600' : 'text-gray-800'}`}>
+      <div className={`text-sm font-mono font-bold ${alert ? 'text-red-400' : 'text-gray-200'}`}>
         {value}
       </div>
     </div>
