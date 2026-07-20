@@ -132,14 +132,13 @@ function PatientMesh({
     if (!a.isRunning()) {
       a.reset().setEffectiveWeight(1).fadeIn(0.4).play();
     }
-    const rr = (state as any).respiratoryRate ?? (state.isIntubated ? 12 : 14);
+    const rr = state.rr > 0 ? state.rr : (state.isIntubated ? 12 : 14);
     // The clip is one breath cycle, so breaths/min = 60 · timeScale / duration.
     // Deriving timeScale from the clip length keeps any re-export correct.
     const cycleSeconds = a.getClip().duration || 2;
     a.timeScale = Math.max(0.1, (rr / 60) * cycleSeconds);
     a.setEffectiveWeight(state.isBronchospasm ? 0.5 : 1);
-  }, [clips.breathing, state.isArrested, state.isBronchospasm, state.isIntubated,
-      (state as any).respiratoryRate]);
+  }, [clips.breathing, state.isArrested, state.isBronchospasm, state.isIntubated, state.rr]);
 
   // ── (2) ClosingEye — forward to close, reversed to reopen ───────────────
   const eyesClosedRef = useRef(false);
