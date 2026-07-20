@@ -1,5 +1,9 @@
+import { lazy, Suspense } from 'react';
 import { useSim } from '../../context/SimulationContext';
-import Patient3D from './Patient3D';
+
+// Lazy so three.js + the GLB loader only download when the simulator opens,
+// not on first paint of the sign-in / scenario screens.
+const Patient3D = lazy(() => import('./Patient3D'));
 
 export default function PatientAvatar() {
   const { patientState: s, selectedScenario } = useSim();
@@ -20,7 +24,9 @@ export default function PatientAvatar() {
 
       {/* 3D patient */}
       <div className="flex-1 min-h-0 relative">
-        <Patient3D />
+        <Suspense fallback={null}>
+          <Patient3D />
+        </Suspense>
         {s.status === 'dead' && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-white text-sm font-semibold">
             DECEASED

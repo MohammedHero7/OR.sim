@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import { LayoutGrid, List, BookOpen, Users, LogOut } from 'lucide-react';
 import { SimulationProvider, useSim } from './context/SimulationContext';
 import { AuthProvider, useAuth } from './auth/AuthContext';
@@ -7,10 +7,21 @@ import VitalMonitor from './components/monitor/VitalMonitor';
 import PatientAvatar from './components/patient/PatientAvatar';
 import ActionTimeline from './components/timeline/ActionTimeline';
 import InterventionsConsole from './components/interventions/InterventionsConsole';
-import ProcedureCompletion from './components/completion/ProcedureCompletion';
-import LibraryView from './components/library/LibraryView';
-import GroupsView from './components/groups/GroupsView';
 import SignInPanel from './components/auth/SignInPanel';
+
+// Heavy views load on demand so the first paint (sign-in / scenario list)
+// doesn't wait for the library images, groups dashboard, or completion report.
+const ProcedureCompletion = lazy(() => import('./components/completion/ProcedureCompletion'));
+const LibraryView = lazy(() => import('./components/library/LibraryView'));
+const GroupsView = lazy(() => import('./components/groups/GroupsView'));
+
+function ViewLoading() {
+  return (
+    <div className="h-full flex items-center justify-center">
+      <span className="font-mono text-xs tracking-[0.3em] text-[#5E7A77]">LOADING</span>
+    </div>
+  );
+}
 
 type View = 'scenarios' | 'simulator' | 'library' | 'groups';
 
@@ -142,9 +153,13 @@ function AppShell() {
       {/* Main content — fixed pane on desktop, scrollable column on mobile/tablet */}
       <div className="flex-1 overflow-y-auto lg:overflow-hidden or-scroll bg-[#0A1212]">
         {view === 'library' ? (
-          <LibraryView />
+          <Suspense fallback={<ViewLoading />}>
+            <LibraryView />
+          </Suspense>
         ) : view === 'groups' ? (
-          <GroupsView onOpenSimulator={() => setView('simulator')} />
+          <Suspense fallback={<ViewLoading />}>
+            <GroupsView onOpenSimulator={() => setView('simulator')} />
+          </Suspense>
         ) : view === 'scenarios' || !selectedScenario ? (
           <div className="h-full overflow-y-auto or-scroll">
             <ScenarioSelector />
@@ -167,12 +182,14 @@ function AppShell() {
 
       {/* Completion Modal */}
       {showCompletion && (
-        <ProcedureCompletion
-          onContinue={() => {
-            setShowCompletion(false);
-            setView('scenarios');
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProcedureCompletion
+            onContinue={() => {
+              setShowCompletion(false);
+              setView('scenarios');
+            }}
+          />
+        </Suspense>
       )}
 
     </div>
