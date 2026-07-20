@@ -3,6 +3,7 @@ import { Pill, Wind, Settings, Gauge } from 'lucide-react';
 import MedicationPanel from './MedicationPanel';
 import AirwayPanel from './AirwayPanel';
 import VentilatorPanel from './VentilatorPanel';
+import { DarkSlider, Toggle, DarkSelect } from './controls';
 import { useSim } from '../../context/SimulationContext';
 import { PatientState } from '../../types';
 
@@ -25,23 +26,23 @@ export default function InterventionsConsole() {
   ];
 
   return (
-    <div className="h-full flex flex-col bg-white">
+    <div className="h-full flex flex-col bg-[#0A1212]">
       {/* Tab bar */}
-      <div className="flex border-b border-gray-200 bg-gray-50 overflow-x-auto">
+      <div className="flex border-b border-white/10 bg-black/30 overflow-x-auto flex-shrink-0">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs font-semibold transition-colors border-b-2 whitespace-nowrap
               ${activeTab === tab.id
-                ? 'border-blue-500 text-blue-700 bg-white'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-100'
+                ? 'border-emerald-400 text-emerald-300 bg-white/[0.04]'
+                : 'border-transparent text-gray-500 hover:text-gray-300 hover:bg-white/[0.03]'
               }`}
           >
             {tab.icon}
             {tab.label}
             {tab.subtle && (
-              <span className="text-xs text-amber-600 font-normal italic">· {tab.subtle}</span>
+              <span className="text-xs text-amber-400 font-normal italic">· {tab.subtle}</span>
             )}
           </button>
         ))}
@@ -51,17 +52,17 @@ export default function InterventionsConsole() {
       <div className="flex-1 overflow-hidden">
         {activeTab === 'medications' && <MedicationPanel />}
         {activeTab === 'airway' && (
-          <div className="h-full overflow-y-auto p-3">
+          <div className="h-full overflow-y-auto or-scroll p-3">
             <AirwayPanel />
           </div>
         )}
         {activeTab === 'ventilator' && (
-          <div className="h-full overflow-y-auto">
+          <div className="h-full overflow-y-auto or-scroll">
             <VentilatorPanel />
           </div>
         )}
         {activeTab === 'settings' && (
-          <div className="h-full overflow-y-auto p-4">
+          <div className="h-full overflow-y-auto or-scroll p-4">
             <PhysiologySettings />
           </div>
         )}
@@ -86,37 +87,32 @@ function PhysiologySettings() {
   ];
 
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-gray-500 font-medium uppercase tracking-wider">Manual Override / Instructor Controls</p>
-      <div className="grid grid-cols-2 gap-3">
+    <div className="space-y-5">
+      <p className="text-xs text-emerald-400/80 font-semibold uppercase tracking-widest flex items-center gap-1.5">
+        <Settings size={12} />
+        Manual Override / Instructor Controls
+      </p>
+
+      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 grid grid-cols-2 gap-x-6 gap-y-4">
         {fields.map(({ key, label, min, max }) => (
-          <div key={key}>
-            <label className="block text-xs text-gray-600 mb-1">{label}</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="range"
-                min={min}
-                max={max}
-                step={key === 'temp' ? 0.1 : 1}
-                value={patientState[key] as number}
-                onChange={(e) => updatePatientState({ [key]: parseFloat(e.target.value) })}
-                className="flex-1 h-1.5 accent-blue-500"
-              />
-              <span className="text-xs font-mono text-gray-700 w-10 text-right">
-                {typeof patientState[key] === 'number' ? (patientState[key] as number).toFixed(key === 'temp' ? 1 : 0) : String(patientState[key])}
-              </span>
-            </div>
-          </div>
+          <DarkSlider
+            key={key}
+            label={label}
+            min={min}
+            max={max}
+            step={key === 'temp' ? 0.1 : 1}
+            value={patientState[key] as number}
+            onChange={(v) => updatePatientState({ [key]: v })}
+          />
         ))}
       </div>
 
       {/* Rhythm selector */}
       <div>
-        <label className="block text-xs text-gray-600 mb-1">ECG Rhythm</label>
-        <select
+        <label className="block text-xs text-gray-400 mb-1.5 tracking-wide">ECG Rhythm</label>
+        <DarkSelect
           value={patientState.rhythm}
-          onChange={(e) => updatePatientState({ rhythm: e.target.value as PatientState['rhythm'] })}
-          className="w-full text-xs border border-gray-300 rounded px-2 py-1.5 bg-white text-gray-700 focus:outline-none focus:border-blue-400"
+          onChange={(v) => updatePatientState({ rhythm: v as PatientState['rhythm'] })}
         >
           <option value="nsr">Normal Sinus Rhythm</option>
           <option value="bradycardia">Bradycardia</option>
@@ -127,11 +123,11 @@ function PhysiologySettings() {
           <option value="asystole">Asystole</option>
           <option value="peaked_t">Peaked T-waves (Hyperkalemia)</option>
           <option value="st_elevation">ST Elevation (STEMI)</option>
-        </select>
+        </DarkSelect>
       </div>
 
       {/* Boolean toggles */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 grid grid-cols-2 gap-3">
         {(
           [
             { key: 'isApneic', label: 'Apneic' },
@@ -144,14 +140,12 @@ function PhysiologySettings() {
             { key: 'preoxygenated', label: 'Pre-oxygenated' },
           ] as { key: keyof PatientState; label: string }[]
         ).map(({ key, label }) => (
-          <label key={key} className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+          <label key={key} className="flex items-center gap-2.5 cursor-pointer">
+            <Toggle
               checked={Boolean(patientState[key])}
-              onChange={(e) => updatePatientState({ [key]: e.target.checked })}
-              className="accent-blue-500"
+              onChange={(v) => updatePatientState({ [key]: v })}
             />
-            <span className="text-xs text-gray-600">{label}</span>
+            <span className="text-xs text-gray-300">{label}</span>
           </label>
         ))}
       </div>

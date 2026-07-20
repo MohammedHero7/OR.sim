@@ -77,4 +77,78 @@ body {
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  /* ---------------------------------------------------------------------
+   * or-slider — dark HUD-styled range input. Set --accent (hex) and
+   * --fill (0%-100%, the filled portion) inline per-instance.
+   * ------------------------------------------------------------------- */
+  .or-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--accent, #2FE08A) 0%,
+      var(--accent, #2FE08A) var(--fill, 50%),
+      rgba(255, 255, 255, 0.09) var(--fill, 50%),
+      rgba(255, 255, 255, 0.09) 100%
+    );
+    outline: none;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .or-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #f4fdf9;
+    border: 2px solid var(--accent, #2FE08A);
+    box-shadow: 0 0 7px var(--accent, #2FE08A), 0 1px 2px rgba(0, 0, 0, 0.6);
+    cursor: pointer;
+    transition: transform 0.12s;
+  }
+  .or-slider::-webkit-slider-thumb:hover { transform: scale(1.18); }
+  .or-slider::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+  }
+  .or-slider::-moz-range-progress {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent, #2FE08A);
+  }
+  .or-slider::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #f4fdf9;
+    border: 2px solid var(--accent, #2FE08A);
+    box-shadow: 0 0 7px var(--accent, #2FE08A);
+    cursor: pointer;
+  }
+  .or-slider:disabled { opacity: 0.35; cursor: not-allowed; }
+  .or-slider:disabled::-webkit-slider-thumb { box-shadow: none; }
+
+  /* Dark-themed native <select> — chevron supplied by wrapper markup */
+  .or-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: #0d1a17;
+    color: #e5f5ef;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .or-select:focus {
+    border-color: #2FE08A;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(47, 224, 138, 0.15);
+  }
+  .or-select option {
+    background-color: #0d1a17;
+    color: #e5f5ef;
+  }
 }

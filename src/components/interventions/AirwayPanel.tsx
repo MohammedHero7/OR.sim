@@ -39,11 +39,11 @@ export default function AirwayPanel() {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Airway controls */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-          <Wind size={12} />
+        <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+          <Wind size={12} className="text-emerald-400" />
           Airway Management
         </h3>
         <div className="grid grid-cols-2 gap-1.5">
@@ -56,10 +56,10 @@ export default function AirwayPanel() {
                 disabled={isDisabled}
                 className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-left transition-all text-xs
                   ${action.urgent
-                    ? 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100 font-semibold'
-                    : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300'
+                    ? 'border-red-500/30 bg-red-950/30 text-red-200 hover:bg-red-950/50 font-semibold'
+                    : 'border-white/10 bg-white/[0.03] text-gray-300 hover:bg-white/[0.06] hover:border-white/20'
                   }
-                  disabled:opacity-40 disabled:cursor-not-allowed`}
+                  disabled:opacity-30 disabled:cursor-not-allowed`}
               >
                 {action.icon && <span className="flex-shrink-0">{action.icon}</span>}
                 <div>
@@ -74,8 +74,8 @@ export default function AirwayPanel() {
 
       {/* Resuscitation */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-          <Zap size={12} />
+        <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+          <Zap size={12} className="text-red-400" />
           Resuscitation
         </h3>
         <div className="grid grid-cols-3 gap-1.5">
@@ -83,7 +83,7 @@ export default function AirwayPanel() {
             <button
               key={action.id}
               onClick={() => handleAction(action.id)}
-              className="flex flex-col items-center gap-0.5 px-2 py-2.5 rounded-lg border border-red-300 bg-red-50 text-red-800 hover:bg-red-100 transition-colors text-center"
+              className="flex flex-col items-center gap-0.5 px-2 py-2.5 rounded-lg border border-red-500/30 bg-red-950/30 text-red-200 hover:bg-red-950/50 transition-colors text-center"
             >
               {action.icon}
               <span className="text-xs font-bold leading-tight">{action.label}</span>
@@ -95,13 +95,13 @@ export default function AirwayPanel() {
 
       {/* Positioning */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Positioning</h3>
+        <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Positioning</h3>
         <div className="grid grid-cols-3 gap-1.5">
           {['Supine', 'Left Lateral', 'Prone', 'Trendelenburg', 'Reverse Trend.', 'Lithotomy'].map((pos) => (
             <button
               key={pos}
               onClick={() => logAction('positioning', `Patient positioned: ${pos}`)}
-              className="py-1.5 px-2 border border-gray-200 rounded text-xs text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-colors"
+              className="py-1.5 px-2 border border-white/10 bg-white/[0.02] rounded text-xs text-gray-400 hover:bg-white/[0.06] hover:border-white/20 hover:text-gray-200 transition-colors"
             >
               {pos}
             </button>
