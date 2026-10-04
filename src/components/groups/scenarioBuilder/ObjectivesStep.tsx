@@ -86,7 +86,7 @@ export default function ObjectivesStep({ draft, setDraft, showErrors }: StepProp
           </button>
         </div>
         <p className="mt-3 flex items-center gap-1.5 text-[11px] text-[#566F6C]">
-          <Info size={12} /> The case always fails if the patient arrests or dies.
+          <Info size={12} /> The case always fails if the patient dies.
         </p>
       </Section>
 

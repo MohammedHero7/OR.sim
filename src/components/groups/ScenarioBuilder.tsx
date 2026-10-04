@@ -40,6 +40,8 @@ interface ScenarioBuilderProps {
   userId: string;
   /** Open an existing scenario for editing, or as the basis of a copy. */
   initial?: { scenario: CustomScenario; mode: 'edit' | 'duplicate' };
+  /** New scenarios only: land on the "describe the case" generator. */
+  startWith?: 'describe';
   onSave: (scenario: CustomScenario) => void;
   onClose: () => void;
 }
@@ -65,7 +67,7 @@ function initialDraft(initial: ScenarioBuilderProps['initial']): ScenarioDraft {
   };
 }
 
-export default function ScenarioBuilder({ groupId, groupName, userId, initial, onSave, onClose }: ScenarioBuilderProps) {
+export default function ScenarioBuilder({ groupId, groupName, userId, initial, startWith, onSave, onClose }: ScenarioBuilderProps) {
   const isEdit = initial?.mode === 'edit';
   const [first] = useState(() => initialDraft(initial));
   const [stage, setStage] = useState<'template' | 'edit'>(initial ? 'edit' : 'template');
@@ -220,7 +222,7 @@ export default function ScenarioBuilder({ groupId, groupName, userId, initial, o
         </header>
 
         {stage === 'template' ? (
-          <TemplateGallery onPick={pickTemplate} />
+          <TemplateGallery onPick={pickTemplate} focusDescribe={startWith === 'describe'} />
         ) : (
           <>
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
