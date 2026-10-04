@@ -70,6 +70,34 @@ tunnel; not for permanent use.
 
 ---
 
+## Groups, invites and Firestore rules
+
+Groups, invite links, cases, custom scenarios and case attempts live in
+Firestore, and **who can see what is decided by [`firestore.rules`](firestore.rules)**.
+Changing that file does nothing until it is deployed:
+
+```bash
+npm i -g firebase-tools
+firebase login
+firebase deploy --only firestore        # rules + indexes, for the database in firebase.json
+```
+
+Or paste `firestore.rules` into Firebase console → Firestore → (database
+`ai-studio-…`) → Rules → Publish.
+
+How sharing works:
+
+- Creating a group also writes `invites/{CODE}`. Anyone holding the code can
+  read that one document (it only holds the group and owner names), which is
+  how the link / "Join with a code" finds the group. Invites can't be listed.
+- Joining writes your member record (the rules check the invite code) and an
+  entry in `users/{you}/groups`, so the group shows up on every device you sign
+  in on.
+- Only members and the owner can read a group and its cases, roster and custom
+  scenarios. Members record their own case attempts; the owner sees everyone's.
+- Groups created before invite documents existed get one automatically the next
+  time their owner opens the Groups page.
+
 ## Editing the patient avatar
 
 The avatar is hand-drawn SVG in

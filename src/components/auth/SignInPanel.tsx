@@ -16,9 +16,11 @@ export default function SignInPanel() {
     if (code) {
       setInviteCode(code);
       // Try to fetch the group name (best effort).
-      findGroupByInvite(code).then((g) => {
-        if (g) setInviteGroupName(g.name);
-      });
+      findGroupByInvite(code)
+        .then((invite) => {
+          if (invite) setInviteGroupName(invite.groupName);
+        })
+        .catch(() => undefined);
     }
   }, []);
 

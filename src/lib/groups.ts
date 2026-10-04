@@ -2,21 +2,21 @@
 // Persists to Firestore when configured; falls back to a localStorage store
 // so trainees can still play with groups in offline / demo mode.
 
-import { 
-  collection, 
+import {
+  collection,
   collectionGroup,
-  doc, 
+  doc,
   getDoc,
-  getDocs, 
-  setDoc, 
-  deleteDoc, 
-  query, 
-  where, 
+  getDocs,
+  setDoc,
+  deleteDoc,
+  query,
+  where,
   orderBy,
   runTransaction,
-  FirestoreError
+  writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db } from './firebase';
 
 export interface Group {
   id: string;
@@ -34,7 +34,18 @@ export interface GroupMember {
   displayName: string;
   role: 'owner' | 'student';
   joinedAt: string;
+  /** Code presented when joining — the rules check it against the group's. */
+  inviteCode?: string;
   canCreateScenarios?: boolean;
+}
+
+/** What an invite code resolves to. Readable by anyone holding the code, so a
+ *  visitor can see which group they're joining before they are a member. */
+export interface InviteTarget {
+  code: string;
+  groupId: string;
+  groupName: string;
+  ownerName: string;
 }
 
 export interface CaseRecord {
@@ -80,45 +91,119 @@ export function newInviteCode(): string {
     .toUpperCase();
 }
 
+// Checked by code, not class: transaction reads reject with a plain
+// FirebaseError rather than a FirestoreError instance.
+const isPermissionDenied = (e: unknown) =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'permission-denied';
+const byNewest = (a: Group, b: Group) => b.createdAt.localeCompare(a.createdAt);
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function normalizeInviteCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function inviteRecord(group: Group) {
+  return {
+    code: group.inviteCode,
+    groupId: group.id,
+    groupName: group.name,
+    ownerName: group.ownerName,
+    createdAt: group.createdAt,
+  };
+}
+
 // ── Groups ──────────────────────────────────────────────────────────────────
 
 export async function listGroups(ownerId: string): Promise<Group[]> {
   try {
-    const q = query(collection(db, 'groups'), where('ownerId', '==', ownerId), orderBy('createdAt', 'desc'));
+    // Sorted here rather than with orderBy(): equality on one field plus an
+    // order on another needs a composite index the project may not have.
+    const q = query(collection(db, 'groups'), where('ownerId', '==', ownerId));
     const snapshot = await getDocs(q);
-    return snapshot.docs.map(doc => doc.data() as Group);
+    return snapshot.docs.map((d) => d.data() as Group).sort(byNewest);
   } catch (error) {
-    if (error instanceof FirestoreError && error.code === 'permission-denied') {
-      // Fallback to local if permission denied or offline
-      return readLocal<Group>(KEY_GROUPS).filter((g) => g.ownerId === ownerId);
-    }
-    handleFirestoreError(error, OperationType.LIST, 'groups');
-    return [];
+    console.warn('listGroups: falling back to local store', error);
+    return readLocal<Group>(KEY_GROUPS).filter((g) => g.ownerId === ownerId);
   }
 }
 
-export async function findGroupByInvite(code: string): Promise<Group | null> {
+/**
+ * Resolve an invite code. Invite documents (`invites/{code}`) are readable by
+ * anyone who knows the code; groups made before they existed are found by the
+ * owner's own query and on the owner's browser. Returns null when the code
+ * matches nothing; throws only when the server can't be reached.
+ */
+export async function findGroupByInvite(rawCode: string): Promise<InviteTarget | null> {
+  const code = normalizeInviteCode(rawCode);
+  if (!code) return null;
+
   try {
-    const q = query(collection(db, 'groups'), where('inviteCode', '==', code));
-    const snapshot = await getDocs(q);
-    if (snapshot.empty) {
-      const local = readLocal<Group>(KEY_GROUPS);
-      return local.find((g) => g.inviteCode === code) ?? null;
+    const snap = await getDoc(doc(db, 'invites', code));
+    if (snap.exists()) {
+      const d = snap.data() as ReturnType<typeof inviteRecord>;
+      return { code, groupId: d.groupId, groupName: d.groupName, ownerName: d.ownerName };
     }
-    return snapshot.docs[0].data() as Group;
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'groups');
+    // permission-denied means rules that predate invite documents — try the
+    // older lookups below. Anything else is a connectivity problem.
+    if (!isPermissionDenied(error)) {
+      throw new Error(`Couldn't check that invite — ${errorText(error)}. Check your connection and try again.`);
+    }
+  }
+
+  const uid = auth.currentUser?.uid;
+  if (uid) {
+    try {
+      const q = query(collection(db, 'groups'), where('ownerId', '==', uid), where('inviteCode', '==', code));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const g = snap.docs[0].data() as Group;
+        void ensureInvite(g);
+        return { code, groupId: g.id, groupName: g.name, ownerName: g.ownerName };
+      }
+    } catch {
+      /* not the owner, or offline — fall through */
+    }
+  }
+
+  const local = readLocal<Group>(KEY_GROUPS).find((g) => g.inviteCode === code);
+  return local ? { code, groupId: local.id, groupName: local.name, ownerName: local.ownerName } : null;
+}
+
+/** The group, if the current user may read it (owner or member); else null. */
+export async function fetchGroupIfMember(id: string): Promise<Group | null> {
+  try {
+    const snap = await getDoc(doc(db, 'groups', id));
+    return snap.exists() ? (snap.data() as Group) : null;
+  } catch {
     return null;
   }
 }
 
 export async function findGroupById(id: string): Promise<Group | null> {
+  const remote = await fetchGroupIfMember(id);
+  return remote ?? readLocal<Group>(KEY_GROUPS).find((g) => g.id === id) ?? null;
+}
+
+/**
+ * Publish (or refresh) a group's invite document so its link and code work
+ * for everyone. Owner-only; safe to call repeatedly. Groups created before
+ * invite documents existed get theirs the next time the owner opens Groups.
+ */
+export async function ensureInvite(group: Group): Promise<void> {
+  if (auth.currentUser?.uid !== group.ownerId) return;
   try {
-    const snap = await getDoc(doc(db, 'groups', id));
-    if (snap.exists()) return snap.data() as Group;
-    return readLocal<Group>(KEY_GROUPS).find((g) => g.id === id) ?? null;
-  } catch {
-    return readLocal<Group>(KEY_GROUPS).find((g) => g.id === id) ?? null;
+    const ref = doc(db, 'invites', group.inviteCode);
+    const snap = await getDoc(ref);
+    const d = snap.exists() ? (snap.data() as ReturnType<typeof inviteRecord>) : null;
+    if (d && d.groupId === group.id && d.groupName === group.name && d.ownerName === group.ownerName) return;
+    if (d && d.groupId !== group.id) {
+      console.warn(`Invite code ${group.inviteCode} already belongs to another group; not overwriting.`);
+      return;
+    }
+    await setDoc(ref, inviteRecord(group));
+  } catch (error) {
+    console.warn('ensureInvite: could not publish invite for group', group.id, error);
   }
 }
 
@@ -152,103 +237,147 @@ export async function listRememberedGroups(): Promise<Group[]> {
   return groups.filter((g): g is Group => g !== null);
 }
 
-/**
- * Groups the user belongs to as a member (found by scanning the `members`
- * sub-collections). This is what lets a signed-in student who joined via a link
- * find that group again, instead of it disappearing once they leave the detail
- * view. Always falls back to the local store rather than throwing, so a missing
- * Firestore index can't take down the whole Groups page.
- */
-export async function listMemberGroups(userId: string): Promise<Group[]> {
-  if (!userId) return [];
+const membershipRef = (userId: string, groupId: string) => doc(db, 'users', userId, 'groups', groupId);
+
+/** Record "I belong to this group" under the user's own document. */
+async function indexMembership(userId: string, groupId: string, role: GroupMember['role'], joinedAt: string): Promise<void> {
   try {
-    const q = query(collectionGroup(db, 'members'), where('userId', '==', userId));
-    const memberSnap = await getDocs(q);
-    const groupIds = Array.from(
-      new Set(memberSnap.docs.map((d) => (d.data() as GroupMember).groupId))
-    );
-    const groups = await Promise.all(groupIds.map((gid) => findGroupById(gid)));
-    return groups.filter((g): g is Group => g !== null);
+    await setDoc(membershipRef(userId, groupId), { groupId, role, joinedAt });
   } catch (error) {
-    console.warn('listMemberGroups: falling back to local store', error);
-    const memberGroupIds = new Set(
-      readLocal<GroupMember>(KEY_MEMBERS)
-        .filter((m) => m.userId === userId)
-        .map((m) => m.groupId)
-    );
-    return readLocal<Group>(KEY_GROUPS).filter((g) => memberGroupIds.has(g.id));
+    console.warn('indexMembership: could not record membership', groupId, error);
   }
 }
 
-/** Every group the user can see — owned, joined-as-member, and joined-on-this-device — de-duped, newest first. */
+/**
+ * Groups the user belongs to as a member, on any device: the per-user
+ * membership index first, then a collection-group scan of `members` for
+ * memberships made before the index existed (needs the collection-group index
+ * in firestore.indexes.json; silently skipped without it).
+ */
+export async function listMemberGroups(userId: string): Promise<Group[]> {
+  if (!userId) return [];
+  const indexed = new Set<string>();
+  const legacy = new Set<string>();
+
+  try {
+    const snap = await getDocs(collection(db, 'users', userId, 'groups'));
+    snap.docs.forEach((d) => indexed.add(d.id));
+  } catch (error) {
+    console.warn('listMemberGroups: membership index unavailable', error);
+  }
+
+  try {
+    const snap = await getDocs(query(collectionGroup(db, 'members'), where('userId', '==', userId)));
+    snap.docs.forEach((d) => {
+      const gid = (d.data() as GroupMember).groupId;
+      if (gid && !indexed.has(gid)) legacy.add(gid);
+    });
+  } catch {
+    /* rules or collection-group index not deployed — the index above covers new joins */
+  }
+
+  const groups = (await Promise.all([...indexed, ...legacy].map((gid) => fetchGroupIfMember(gid)))).filter(
+    (g): g is Group => g !== null
+  );
+  // Backfill the index for legacy memberships so the next lookup is direct.
+  for (const g of groups) {
+    if (legacy.has(g.id) && g.ownerId !== userId) void indexMembership(userId, g.id, 'student', new Date().toISOString());
+  }
+  return groups;
+}
+
+/** Every group the user can see — owned, joined-as-member, and joined-on-this-device — de-duped, newest first. Never throws. */
 export async function listMyGroups(userId: string): Promise<Group[]> {
   const [owned, joined, remembered] = await Promise.all([
     listGroups(userId),
     listMemberGroups(userId),
-    listRememberedGroups(),
+    listRememberedGroups().catch(() => [] as Group[]),
   ]);
   const byId = new Map<string, Group>();
   for (const g of [...owned, ...joined, ...remembered]) byId.set(g.id, g);
-  return Array.from(byId.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  // Groups joined on this device before the membership index existed: index
+  // them now so they also appear on the member's other devices.
+  const joinedIds = new Set(joined.map((g) => g.id));
+  for (const g of remembered) {
+    if (g.ownerId !== userId && !joinedIds.has(g.id)) {
+      void getDoc(doc(db, `groups/${g.id}/members`, userId))
+        .then((m) => {
+          if (m.exists()) return indexMembership(userId, g.id, 'student', (m.data() as GroupMember).joinedAt);
+        })
+        .catch(() => undefined);
+    }
+  }
+  // Older groups may not have a public invite document yet.
+  for (const g of owned) void ensureInvite(g);
+
+  return Array.from(byId.values()).sort(byNewest);
 }
+
+class InviteCodeTaken extends Error {}
 
 export async function createGroup(
   ownerId: string,
   ownerName: string,
   name: string
 ): Promise<Group> {
-  const inviteCode = newInviteCode();
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const group: Group = { id, name, inviteCode, ownerId, ownerName, createdAt: now };
-
-  try {
-    await runTransaction(db, async (transaction) => {
-      const groupRef = doc(db, 'groups', id);
-      const memberRef = doc(db, `groups/${id}/members`, ownerId);
-      
-      transaction.set(groupRef, group);
-      transaction.set(memberRef, {
-        id: ownerId,
-        groupId: id,
-        userId: ownerId,
-        displayName: ownerName,
-        role: 'owner',
-        joinedAt: now,
-      });
-    });
-    return group;
-  } catch (error) {
-    // Local fallback
-    const all = readLocal<Group>(KEY_GROUPS);
-    all.push(group);
-    writeLocal(KEY_GROUPS, all);
-    const members = readLocal<GroupMember>(KEY_MEMBERS);
-    members.push({
-      id: crypto.randomUUID(),
-      groupId: id,
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const now = new Date().toISOString();
+    const group: Group = { id: crypto.randomUUID(), name, inviteCode: newInviteCode(), ownerId, ownerName, createdAt: now };
+    const groupRef = doc(db, 'groups', group.id);
+    const ownerMember: GroupMember = {
+      id: ownerId,
+      groupId: group.id,
       userId: ownerId,
       displayName: ownerName,
       role: 'owner',
       joinedAt: now,
-    });
-    writeLocal(KEY_MEMBERS, members);
-    
-    console.warn('Failed to persist group to Firestore, saved locally:', error);
-    return group;
+    };
+
+    try {
+      await runTransaction(db, async (t) => {
+        const inviteRef = doc(db, 'invites', group.inviteCode);
+        if ((await t.get(inviteRef)).exists()) throw new InviteCodeTaken();
+        t.set(groupRef, group);
+        t.set(doc(db, `groups/${group.id}/members`, ownerId), ownerMember);
+        t.set(inviteRef, inviteRecord(group));
+        t.set(membershipRef(ownerId, group.id), { groupId: group.id, role: 'owner', joinedAt: now });
+      });
+      return group;
+    } catch (error) {
+      if (error instanceof InviteCodeTaken) continue;
+      if (!isPermissionDenied(error)) throw new Error(`Couldn't create the group — ${errorText(error)}`);
+      // Rules that predate invite documents: write just the group and its
+      // owner so creating groups keeps working until the new rules deploy.
+      try {
+        await runTransaction(db, async (t) => {
+          t.set(groupRef, group);
+          t.set(doc(db, `groups/${group.id}/members`, ownerId), ownerMember);
+        });
+        return group;
+      } catch (legacyError) {
+        throw new Error(`Couldn't create the group — ${errorText(legacyError)}`);
+      }
+    }
   }
+  throw new Error("Couldn't generate a unique invite code. Please try again.");
 }
 
-export async function deleteGroup(id: string): Promise<void> {
+export async function deleteGroup(group: Group): Promise<void> {
+  // The invite first: its delete rule checks ownership on the group document.
   try {
-    await deleteDoc(doc(db, 'groups', id));
+    await deleteDoc(doc(db, 'invites', group.inviteCode));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `groups/${id}`);
+    console.warn('deleteGroup: could not remove invite', error);
   }
-  
-  // Also clean up local
-  const groups = readLocal<Group>(KEY_GROUPS).filter((g) => g.id !== id);
-  writeLocal(KEY_GROUPS, groups);
+  try {
+    await deleteDoc(doc(db, 'groups', group.id));
+  } catch (error) {
+    throw new Error(`Couldn't delete the group — ${errorText(error)}`);
+  }
+  void deleteDoc(membershipRef(group.ownerId, group.id)).catch(() => undefined);
+
+  writeLocal(KEY_GROUPS, readLocal<Group>(KEY_GROUPS).filter((g) => g.id !== group.id));
 }
 
 // ── Members ─────────────────────────────────────────────────────────────────
@@ -265,34 +394,54 @@ export async function listMembers(groupId: string): Promise<GroupMember[]> {
   }
 }
 
-export async function joinGroup(
-  groupId: string,
-  displayName: string,
-  userId: string | null
-): Promise<GroupMember> {
-  const id = userId || crypto.randomUUID();
+/**
+ * Join a group from an invite. Idempotent: if the user is already a member (or
+ * the owner) nothing is written. The member record and the user's membership
+ * index are written together. Throws with a readable message on failure —
+ * nothing is faked locally, so a failed join never looks like a success.
+ */
+export async function joinGroup(invite: InviteTarget, displayName: string, userId: string): Promise<GroupMember> {
+  const { groupId } = invite;
+  const memberRef = doc(db, `groups/${groupId}/members`, userId);
+
+  try {
+    const existing = await getDoc(memberRef);
+    if (existing.exists()) {
+      const m = existing.data() as GroupMember;
+      rememberJoinedGroup(groupId);
+      void indexMembership(userId, groupId, m.role, m.joinedAt);
+      return m;
+    }
+  } catch {
+    /* fall through to the write, which reports the real problem */
+  }
+
   const member: GroupMember = {
-    id,
+    id: userId,
     groupId,
     userId,
     displayName,
     role: 'student',
     joinedAt: new Date().toISOString(),
+    inviteCode: invite.code,
   };
 
-  // Record locally up-front so the group is reachable again even for guests
-  // (no durable account) or if the Firestore write below fails.
-  rememberJoinedGroup(groupId);
-
+  const batch = writeBatch(db);
+  batch.set(memberRef, member);
+  batch.set(membershipRef(userId, groupId), { groupId, role: 'student', joinedAt: member.joinedAt });
   try {
-    await setDoc(doc(db, `groups/${groupId}/members`, id), member);
-    return member;
-  } catch {
-    const existing = readLocal<GroupMember>(KEY_MEMBERS);
-    existing.push(member);
-    writeLocal(KEY_MEMBERS, existing);
-    return member;
+    await batch.commit();
+  } catch (error) {
+    if (!isPermissionDenied(error)) throw new Error(`Couldn't join the group — ${errorText(error)}`);
+    // Either rules that predate the membership index, or a stale invite.
+    try {
+      await setDoc(memberRef, member);
+    } catch {
+      throw new Error('This invite is no longer valid. Ask the group owner for a fresh link or code.');
+    }
   }
+  rememberJoinedGroup(groupId);
+  return member;
 }
 
 // ── Cases ───────────────────────────────────────────────────────────────────

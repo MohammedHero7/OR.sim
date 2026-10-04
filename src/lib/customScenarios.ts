@@ -23,6 +23,34 @@ export async function listGroupScenarios(groupId: string): Promise<CustomScenari
   }
 }
 
+/**
+ * Owner-only: upload group scenarios that only ever reached this browser's
+ * fallback store (older rules rejected every save), so members can see them.
+ * Returns how many were published.
+ */
+export async function publishLocalGroupScenarios(groupId: string): Promise<number> {
+  const local: CustomScenario[] = JSON.parse(localStorage.getItem(CUSTOM_SCENARIOS_FALLBACK_KEY) || '[]')
+    .filter((s: CustomScenario) => s.groupId === groupId);
+  if (local.length === 0) return 0;
+  let remoteIds: Set<string>;
+  try {
+    const snapshot = await getDocs(collection(db, 'groups', groupId, 'customScenarios'));
+    remoteIds = new Set(snapshot.docs.map((d) => d.id));
+  } catch {
+    return 0; // can't read the group's scenarios — nothing safe to do
+  }
+  let published = 0;
+  for (const s of local.filter((x) => !remoteIds.has(x.id))) {
+    try {
+      await setDoc(doc(db, 'groups', groupId, 'customScenarios', s.id), s);
+      published++;
+    } catch (error) {
+      console.warn('publishLocalGroupScenarios: could not publish', s.id, error);
+    }
+  }
+  return published;
+}
+
 export async function listPersonalScenarios(userId: string): Promise<CustomScenario[]> {
   try {
     const scenariosRef = collection(db, 'users', userId, 'customScenarios');
