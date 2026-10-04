@@ -1,6 +1,6 @@
 import { PatientState, Scenario, ActionLog } from '../types';
 
-const baseState = (): PatientState => ({
+export const baseState = (): PatientState => ({
   hr: 78,
   bpSys: 122,
   bpDia: 76,

@@ -7,6 +7,7 @@ import {
   ActionLog,
   PatientState,
 } from '../types';
+import { normalizeEvents } from '../data/scenarioAuthoring';
 
 const CUSTOM_SCENARIOS_FALLBACK_KEY = 'monica_custom_scenarios';
 
@@ -155,5 +156,6 @@ export function customScenarioToRuntime(cs: CustomScenario): Scenario {
     failState: (state) => state.status === 'dead' || state.isArrested,
     hints: cs.hints,
     patientInfo: cs.patientInfo,
+    scriptedEvents: normalizeEvents(cs.scriptedEvents),
   };
 }
