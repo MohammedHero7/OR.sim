@@ -696,7 +696,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         }
 
         // Handle scripted events (medication, airway, timed state changes)
-        const scripted = (selectedScenario as any)?.scriptedEvents as ScriptedEvent[] ?? [];
+        const scripted: ScriptedEvent[] = selectedScenario?.scriptedEvents ?? [];
         for (const evt of scripted) {
           if (evt.type === 'trigger') continue; // triggers handled in separate useEffect
           if (firedEventsRef.current.has(evt.id)) continue;
@@ -728,17 +728,18 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   // Trigger evaluation — check condition-based scripted events
   useEffect(() => {
     if (!isRunning || !isHost) return;
-    const scripted = (selectedScenario as any)?.scriptedEvents as ScriptedEvent[] ?? [];
+    const scripted: ScriptedEvent[] = selectedScenario?.scriptedEvents ?? [];
     for (const evt of scripted.filter(e => e.type === 'trigger')) {
       const te = evt as ScriptedTriggerEvent;
       if (te.oneShot && firedEventsRef.current.has(te.id)) continue;
+      if (elapsedRef.current < (te.atSeconds ?? 0)) continue; // not armed yet
       const rawVal = (patientState as unknown as Record<string, unknown>)[te.conditionVital];
       const val = typeof rawVal === 'boolean' ? (rawVal ? 1 : 0) : Number(rawVal);
       const cmp = typeof te.conditionValue === 'boolean' ? (te.conditionValue ? 1 : 0) : Number(te.conditionValue);
       const met = Number.isFinite(val) && evalOp(val, te.conditionOperator, cmp);
       if (met) {
         setPatientState(s => applyMedicationEffect(s, te.statePatch));
-        addLog('system', `Trigger: ${te.conditionVital} ${te.conditionOperator} ${te.conditionValue}`);
+        addLog('system', te.label?.trim() || `Trigger: ${te.conditionVital} ${te.conditionOperator} ${te.conditionValue}`);
         if (te.oneShot) firedEventsRef.current.add(te.id);
       }
     }

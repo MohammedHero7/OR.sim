@@ -165,6 +165,7 @@ export interface Scenario {
   failState: (state: PatientState) => boolean;
   hints: string[];
   patientInfo: PatientInfo;
+  scriptedEvents?: ScriptedEvent[]; // authored timeline (custom scenarios)
 }
 
 export type ScenarioCategory =
@@ -250,6 +251,7 @@ export interface ScriptedTriggerEvent extends ScriptedEventBase {
   conditionValue: number | boolean;
   statePatch: Partial<PatientState>;
   oneShot: boolean;
+  label?: string;
 }
 
 export interface ScriptedTimedStateChange extends ScriptedEventBase {
