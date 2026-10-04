@@ -81,13 +81,28 @@ function writeLocal<T>(key: string, value: T[]): void {
 // We check for Firestore connection by trying a simple action or checking config
 // In this environment, we assume Firebase is configured if we are here.
 
-// 32 symbols without look-alikes (0/O, 1/I). 8 symbols = 40 random bits; the
-// rules require exactly 8 characters.
+// 32 symbols without look-alikes (0/O, 1/I), 5 random bits each. New groups
+// get 9 characters (45 bits) — the rules only accept 9 for new groups, which
+// is what stops anyone claiming an older group's 8-character code. 8 is used
+// only when the deployed rules still predate invite documents.
 const INVITE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const INVITE_CODE_LENGTH = 9;
+const LEGACY_INVITE_CODE_LENGTH = 8;
 
-export function newInviteCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
+export function newInviteCode(length = INVITE_CODE_LENGTH): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
   return Array.from(bytes, (b) => INVITE_ALPHABET[b & 31]).join('');
+}
+
+/** Thrown when the database's security rules refuse invite lookups — i.e. the
+ *  updated firestore.rules haven't been deployed. Not the visitor's fault. */
+export class InviteLookupBlockedError extends Error {
+  constructor() {
+    super(
+      "Invite codes can't be checked yet: the app's database security rules are out of date. " +
+        'Whoever runs this app needs to deploy the updated firestore.rules (README → "Groups, invites and Firestore rules").'
+    );
+  }
 }
 
 /** true = the invite document exists (link works for others); false = it
@@ -146,6 +161,7 @@ export async function findGroupByInvite(rawCode: string): Promise<InviteTarget |
   const code = normalizeInviteCode(rawCode);
   if (!code) return null;
 
+  let blockedByRules = false;
   try {
     const snap = await getDoc(doc(db, 'invites', code));
     if (snap.exists()) {
@@ -158,6 +174,7 @@ export async function findGroupByInvite(rawCode: string): Promise<InviteTarget |
     if (!isPermissionDenied(error)) {
       throw new Error(`Couldn't check that invite — ${errorText(error)}. Check your connection and try again.`);
     }
+    blockedByRules = true;
   }
 
   const uid = auth.currentUser?.uid;
@@ -176,7 +193,10 @@ export async function findGroupByInvite(rawCode: string): Promise<InviteTarget |
   }
 
   const local = readLocal<Group>(KEY_GROUPS).find((g) => g.inviteCode === code);
-  return local ? { code, groupId: local.id, groupName: local.name, ownerName: local.ownerName } : null;
+  if (local) return { code, groupId: local.id, groupName: local.name, ownerName: local.ownerName };
+  // "Not found" would be a lie here: we were never allowed to look.
+  if (blockedByRules) throw new InviteLookupBlockedError();
+  return null;
 }
 
 /** The group, if the current user may read it (owner or member); else null. */
@@ -330,9 +350,13 @@ export async function createGroup(
   ownerName: string,
   name: string
 ): Promise<Group> {
+  // The rules cap names at 100 characters; a long Google profile name must not
+  // make group creation fail with a bare permissions error.
+  ownerName = ownerName.slice(0, 100);
+  name = name.slice(0, 100);
   for (let attempt = 0; attempt < 4; attempt++) {
     const now = new Date().toISOString();
-    const group: Group = { id: crypto.randomUUID(), name, inviteCode: newInviteCode(), ownerId, ownerName, createdAt: now };
+    let group: Group = { id: crypto.randomUUID(), name, inviteCode: newInviteCode(), ownerId, ownerName, createdAt: now };
     const groupRef = doc(db, 'groups', group.id);
     const ownerMember: GroupMember = {
       id: ownerId,
@@ -357,7 +381,9 @@ export async function createGroup(
       if (error instanceof InviteCodeTaken) continue;
       if (!isPermissionDenied(error)) throw new Error(`Couldn't create the group — ${errorText(error)}`);
       // Rules that predate invite documents: write just the group and its
-      // owner so creating groups keeps working until the new rules deploy.
+      // owner (with the 8-character code those rules require) so creating
+      // groups keeps working until the new rules deploy.
+      group = { ...group, inviteCode: newInviteCode(LEGACY_INVITE_CODE_LENGTH) };
       try {
         await runTransaction(db, async (t) => {
           t.set(groupRef, group);
@@ -372,21 +398,63 @@ export async function createGroup(
   throw new Error("Couldn't generate a unique invite code. Please try again.");
 }
 
-export async function deleteGroup(group: Group): Promise<void> {
-  // The invite first: its delete rule checks ownership on the group document.
+/** The invite document for `group`, if it exists and still points at it. */
+async function ownInviteExists(group: Group): Promise<boolean> {
   try {
-    await deleteDoc(doc(db, 'invites', group.inviteCode));
-  } catch (error) {
-    console.warn('deleteGroup: could not remove invite', error);
+    const snap = await getDoc(doc(db, 'invites', group.inviteCode));
+    return snap.exists() && (snap.data() as { groupId?: string }).groupId === group.id;
+  } catch {
+    return false;
   }
-  try {
-    await deleteDoc(doc(db, 'groups', group.id));
-  } catch (error) {
-    throw new Error(`Couldn't delete the group — ${errorText(error)}`);
-  }
-  void deleteDoc(membershipRef(group.ownerId, group.id)).catch(() => undefined);
+}
 
+/**
+ * Delete a group. One batch removes the group and its invite and leaves a
+ * tombstone, which the rules require: a deleted group's id can then never be
+ * re-created by someone else to take over its leftover roster and attempts.
+ */
+export async function deleteGroup(group: Group): Promise<void> {
+  const batch = writeBatch(db);
+  if (await ownInviteExists(group)) batch.delete(doc(db, 'invites', group.inviteCode));
+  batch.delete(doc(db, 'groups', group.id));
+  batch.set(doc(db, 'deletedGroups', group.id), { groupId: group.id, deletedAt: new Date().toISOString() });
+  batch.delete(membershipRef(group.ownerId, group.id));
+  try {
+    await batch.commit();
+  } catch (error) {
+    if (!isPermissionDenied(error)) throw new Error(`Couldn't delete the group — ${errorText(error)}`);
+    // Rules that predate tombstones.
+    await deleteDoc(doc(db, 'invites', group.inviteCode)).catch(() => undefined);
+    try {
+      await deleteDoc(doc(db, 'groups', group.id));
+    } catch (legacyError) {
+      throw new Error(`Couldn't delete the group — ${errorText(legacyError)}`);
+    }
+  }
   writeLocal(KEY_GROUPS, readLocal<Group>(KEY_GROUPS).filter((g) => g.id !== group.id));
+}
+
+/**
+ * Owner-only: replace the group's invite code, e.g. after a link leaked. The
+ * old link and code stop working immediately; existing members stay members.
+ */
+export async function resetInviteCode(group: Group): Promise<Group> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const next: Group = { ...group, inviteCode: newInviteCode() };
+    const nextRef = doc(db, 'invites', next.inviteCode);
+    try {
+      if ((await getDoc(nextRef)).exists()) continue;
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'groups', group.id), { inviteCode: next.inviteCode });
+      batch.set(nextRef, inviteRecord(next));
+      if (await ownInviteExists(group)) batch.delete(doc(db, 'invites', group.inviteCode));
+      await batch.commit();
+      return next;
+    } catch (error) {
+      throw new Error(`Couldn't reset the invite link — ${errorText(error)}`);
+    }
+  }
+  throw new Error("Couldn't generate a unique invite code. Please try again.");
 }
 
 // ── Members ─────────────────────────────────────────────────────────────────

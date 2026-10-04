@@ -11,6 +11,32 @@ import { normalizeEvents } from '../data/scenarioAuthoring';
 
 const CUSTOM_SCENARIOS_FALLBACK_KEY = 'monica_custom_scenarios';
 
+// The local store doubles as an offline cache and an upload queue. `_synced`
+// marks entries known to be on the server, so a scenario deleted on another
+// device is never re-uploaded from a stale cache. Entries without the flag
+// predate it — they were saved while the rules rejected every write, so none
+// of them reached the server.
+type LocalScenario = CustomScenario & { _synced?: boolean };
+
+function readLocalScenarios(): LocalScenario[] {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM_SCENARIOS_FALLBACK_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function upsertLocalScenario(scenario: CustomScenario, synced: boolean): void {
+  const all = readLocalScenarios();
+  const entry: LocalScenario = { ...scenario, _synced: synced };
+  const idx = all.findIndex((s) => s.id === scenario.id);
+  if (idx >= 0) all[idx] = entry;
+  else all.push(entry);
+  localStorage.setItem(CUSTOM_SCENARIOS_FALLBACK_KEY, JSON.stringify(all));
+}
+
+const withoutLocalFlags = ({ _synced: _ignored, ...rest }: LocalScenario): CustomScenario => rest;
+
 export async function listGroupScenarios(groupId: string): Promise<CustomScenario[]> {
   try {
     const scenariosRef = collection(db, 'groups', groupId, 'customScenarios');
@@ -29,8 +55,7 @@ export async function listGroupScenarios(groupId: string): Promise<CustomScenari
  * Returns how many were published.
  */
 export async function publishLocalGroupScenarios(groupId: string): Promise<number> {
-  const local: CustomScenario[] = JSON.parse(localStorage.getItem(CUSTOM_SCENARIOS_FALLBACK_KEY) || '[]')
-    .filter((s: CustomScenario) => s.groupId === groupId);
+  const local = readLocalScenarios().filter((s) => s.groupId === groupId && s._synced !== true);
   if (local.length === 0) return 0;
   let remoteIds: Set<string>;
   try {
@@ -40,9 +65,15 @@ export async function publishLocalGroupScenarios(groupId: string): Promise<numbe
     return 0; // can't read the group's scenarios — nothing safe to do
   }
   let published = 0;
-  for (const s of local.filter((x) => !remoteIds.has(x.id))) {
+  for (const s of local) {
+    const scenario = withoutLocalFlags(s);
+    if (remoteIds.has(s.id)) {
+      upsertLocalScenario(scenario, true);
+      continue;
+    }
     try {
-      await setDoc(doc(db, 'groups', groupId, 'customScenarios', s.id), s);
+      await setDoc(doc(db, 'groups', groupId, 'customScenarios', s.id), scenario);
+      upsertLocalScenario(scenario, true);
       published++;
     } catch (error) {
       console.warn('publishLocalGroupScenarios: could not publish', s.id, error);
@@ -74,26 +105,11 @@ export async function saveCustomScenario(scenario: CustomScenario): Promise<void
       : doc(db, path[0], path[1], path[2], path[3]);
 
     await setDoc(docRef, scenario);
-
-    // Update fallback
-    const all: CustomScenario[] = JSON.parse(localStorage.getItem(CUSTOM_SCENARIOS_FALLBACK_KEY) || '[]');
-    const idx = all.findIndex((s) => s.id === scenario.id);
-    if (idx >= 0) {
-      all[idx] = scenario;
-    } else {
-      all.push(scenario);
-    }
-    localStorage.setItem(CUSTOM_SCENARIOS_FALLBACK_KEY, JSON.stringify(all));
+    upsertLocalScenario(scenario, true);
   } catch (error) {
+    // Kept locally and uploaded later by publishLocalGroupScenarios.
     console.error('Failed to save scenario:', error);
-    const all: CustomScenario[] = JSON.parse(localStorage.getItem(CUSTOM_SCENARIOS_FALLBACK_KEY) || '[]');
-    const idx = all.findIndex((s) => s.id === scenario.id);
-    if (idx >= 0) {
-      all[idx] = scenario;
-    } else {
-      all.push(scenario);
-    }
-    localStorage.setItem(CUSTOM_SCENARIOS_FALLBACK_KEY, JSON.stringify(all));
+    upsertLocalScenario(scenario, false);
   }
 }
 

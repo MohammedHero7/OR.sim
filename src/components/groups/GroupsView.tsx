@@ -35,6 +35,8 @@ import {
   ensureInvite,
   fetchGroupIfMember,
   isInviteActive,
+  resetInviteCode,
+  InviteLookupBlockedError,
   findGroupByInvite,
   joinGroup,
   readInviteFromUrl,
@@ -46,6 +48,7 @@ import { useSim } from '../../context/SimulationContext';
 import ScenarioBuilder from './ScenarioBuilder';
 import CaseAttemptsModal from './CaseAttemptsModal';
 import { listGroupScenarios, deleteCustomScenario, customScenarioToRuntime, publishLocalGroupScenarios } from '../../lib/customScenarios';
+import { uploadPendingAttempts } from '../../lib/caseAttempts';
 import { CATEGORY_LABELS, CHANNELS } from '../../data/scenarioMeta';
 
 export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () => void }) {
@@ -71,6 +74,11 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
   useEffect(() => {
     refreshGroups();
   }, [refreshGroups]);
+
+  // Attempts recorded while they couldn't be uploaded (offline, older rules).
+  useEffect(() => {
+    if (user && !user.guest) void uploadPendingAttempts(user.id);
+  }, [user]);
 
   // A resolved invite (from the link or a typed code). Members and the owner go
   // straight to the group; everyone else is asked for the name they want to
@@ -337,6 +345,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
               setActiveGroupId(null);
               refreshGroups();
             }}
+            onChanged={refreshGroups}
             onOpenSimulator={onOpenSimulator}
           />
         )}
@@ -546,12 +555,15 @@ function JoinByCodeModal({
     try {
       const invite = await findGroupByInvite(c);
       if (!invite) {
-        setError(`No group found for code "${c}". Codes are 8 letters and numbers — check for typos.`);
+        setError(
+          `No group found for code "${c}". Check for typos — or, if the group was made before the latest update, ` +
+            'ask its owner to open their Groups page once to activate the code.'
+        );
         return;
       }
       onResolved(invite);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e instanceof InviteLookupBlockedError ? e.message : `Couldn't check that code — ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -576,7 +588,7 @@ function JoinByCodeModal({
         value={code}
         onChange={(e) => setCode(e.target.value.toUpperCase())}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
-        placeholder="e.g. 7F3A9C2D"
+        placeholder="e.g. 7F3A9C2DK"
         className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 font-mono tracking-widest uppercase focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
       />
       {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
@@ -606,12 +618,14 @@ function GroupDetail({
   isOwner,
   onBack,
   onDeleted,
+  onChanged,
   onOpenSimulator,
 }: {
   group: Group;
   isOwner: boolean;
   onBack: () => void;
   onDeleted: () => void;
+  onChanged: () => void;
   onOpenSimulator: () => void;
 }) {
   const { user } = useAuth();
@@ -860,7 +874,7 @@ function GroupDetail({
         )}
       </Card>
 
-      {showInvite && <InviteModal group={group} isOwner={isOwner} onClose={() => setShowInvite(false)} />}
+      {showInvite && <InviteModal group={group} isOwner={isOwner} onChanged={onChanged} onClose={() => setShowInvite(false)} />}
       {showAddCase && (
         <AddCaseModal
           groupId={group.id}
@@ -926,11 +940,40 @@ function Card({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function InviteModal({ group, isOwner, onClose }: { group: Group; isOwner: boolean; onClose: () => void }) {
+function InviteModal({
+  group: initialGroup,
+  isOwner,
+  onChanged,
+  onClose,
+}: {
+  group: Group;
+  isOwner: boolean;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  const [group, setGroup] = useState(initialGroup);
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [active, setActive] = useState<boolean | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const url = buildInviteUrl(group.inviteCode);
+
+  async function reset() {
+    if (!confirm('Reset the invite link? The current link and code stop working immediately. People already in the group stay in it.')) return;
+    setResetting(true);
+    setResetError(null);
+    try {
+      const next = await resetInviteCode(group);
+      setGroup(next);
+      setActive(true);
+      onChanged();
+    } catch (e) {
+      setResetError((e as Error).message);
+    } finally {
+      setResetting(false);
+    }
+  }
 
   // Is the link usable by other people yet? (It isn't until the invite
   // document exists, which needs the current Firestore rules.)
@@ -1018,6 +1061,24 @@ function InviteModal({ group, isOwner, onClose }: { group: Group; isOwner: boole
           </button>
         </div>
       </div>
+
+      {isOwner && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-slate-400">Link shared somewhere it shouldn't be?</span>
+          <button
+            onClick={reset}
+            disabled={resetting}
+            className="font-semibold text-red-300 hover:text-red-200 disabled:opacity-50"
+          >
+            {resetting ? 'Resetting…' : 'Reset invite link'}
+          </button>
+          {resetError && (
+            <div role="alert" className="w-full text-red-300">
+              {resetError}
+            </div>
+          )}
+        </div>
+      )}
     </ModalShell>
   );
 }
@@ -1152,6 +1213,7 @@ function AddCaseModal({
         <input
           type="text"
           value={title}
+          maxLength={200}
           onChange={(e) => setTitle(e.target.value)}
           placeholder='e.g. "Hip arthroplasty under spinal"'
           className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15"
@@ -1223,6 +1285,7 @@ function AddCaseModal({
       <Field label="Notes (optional)">
         <textarea
           value={notes}
+          maxLength={5000}
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
           placeholder="Any extra context for the trainee — patient factors, learning objectives…"

@@ -95,8 +95,18 @@ How sharing works:
   in on.
 - Only members and the owner can read a group and its cases, roster and custom
   scenarios. Members record their own case attempts; the owner sees everyone's.
-- Groups created before invite documents existed get one automatically the next
-  time their owner opens the Groups page.
+- Groups created before invite documents existed (8-character codes) get one
+  automatically the next time their owner opens the Groups page. New groups get
+  9-character codes, so nobody can create a group that claims an older group's
+  code in the meantime.
+- **Reset invite link** (owner, in the invite dialog) replaces the code; the old
+  link stops working at once and existing members stay in.
+- Deleting a group leaves a tombstone, so its id can never be re-created by
+  someone else to take over the roster and attempts it leaves behind.
+
+If people see *"Invite codes can't be checked yet: the app's database security
+rules are out of date"*, the rules above haven't been deployed to the database
+the app uses yet.
 
 ## Editing the patient avatar
 
