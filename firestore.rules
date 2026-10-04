@@ -61,7 +61,8 @@ service cloud.firestore {
     }
 
     function isValidInvite(data, code) {
-      return data.keys().hasOnly(['code', 'groupId', 'groupName', 'ownerName', 'createdAt'])
+      return data.keys().hasOnly(['code', 'groupId', 'groupName', 'ownerName', 'createdAt', 'revoked'])
+        && (!('revoked' in data) || data.revoked is bool)
         && data.code == code
         && data.groupId is string && isValidId(data.groupId)
         && data.groupName is string && data.groupName.size() > 0 && data.groupName.size() <= 100
@@ -116,12 +117,14 @@ service cloud.firestore {
                     && isValidInvite(incoming(), code)
                     && getAfter(groupPath(incoming().groupId)).data.ownerId == request.auth.uid
                     && getAfter(groupPath(incoming().groupId)).data.inviteCode == code;
-      // Refresh the denormalised names; an invite can never be re-pointed.
+      // Refresh the denormalised names or mark the invite revoked (link reset,
+      // group deleted). An invite can never be re-pointed or deleted, so a
+      // retired code can't be claimed by anyone else to catch old links.
       allow update: if isSignedIn()
                     && isValidInvite(incoming(), code)
                     && incoming().groupId == existing().groupId
                     && get(groupPath(existing().groupId)).data.ownerId == request.auth.uid;
-      allow delete: if isSignedIn() && get(groupPath(existing().groupId)).data.ownerId == request.auth.uid;
+      allow delete: if false;
     }
 
     // Everything under a user's own document is private to that user: the
@@ -168,7 +171,8 @@ service cloud.firestore {
                     && incoming().inviteCode is string && incoming().inviteCode.size() == 9
                     && getAfter(invitePath(incoming().inviteCode)).data.groupId == groupId
                     && (!existsAfter(invitePath(existing().inviteCode))
-                        || getAfter(invitePath(existing().inviteCode)).data.groupId != groupId);
+                        || getAfter(invitePath(existing().inviteCode)).data.groupId != groupId
+                        || getAfter(invitePath(existing().inviteCode)).data.get('revoked', false) == true);
 
       allow delete: if isSignedIn()
                     && existing().ownerId == request.auth.uid

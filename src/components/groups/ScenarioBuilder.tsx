@@ -127,7 +127,7 @@ export default function ScenarioBuilder({ groupId, groupName, userId, initial, s
       onSave(scenario);
     } catch (err) {
       console.error('Failed to save scenario:', err);
-      setSaveError('Could not save the scenario. Check your connection and try again.');
+      setSaveError(err instanceof Error ? err.message : 'Could not save the scenario. Check your connection and try again.');
     } finally {
       setSaving(false);
     }

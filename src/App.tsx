@@ -158,7 +158,8 @@ function AppShell() {
           </Suspense>
         ) : view === 'groups' ? (
           <Suspense fallback={<ViewLoading />}>
-            <GroupsView onOpenSimulator={() => setView('simulator')} />
+            {/* keyed by account: signing in from the guest gate starts fresh */}
+            <GroupsView key={user?.id ?? 'anon'} onOpenSimulator={() => setView('simulator')} />
           </Suspense>
         ) : view === 'scenarios' || !selectedScenario ? (
           <div className="h-full overflow-y-auto or-scroll">

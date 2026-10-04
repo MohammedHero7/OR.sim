@@ -94,6 +94,14 @@ export function newInviteCode(length = INVITE_CODE_LENGTH): string {
   return Array.from(bytes, (b) => INVITE_ALPHABET[b & 31]).join('');
 }
 
+/** The code once belonged to a group but its link was reset or the group was
+ *  deleted. Codes are retired, never reused, so this is definitive. */
+export class InviteRevokedError extends Error {
+  constructor() {
+    super('This invite link has been reset, or its group was deleted. Ask the group owner for a current link or code.');
+  }
+}
+
 /** Thrown when the database's security rules refuse invite lookups — i.e. the
  *  updated firestore.rules haven't been deployed. Not the visitor's fault. */
 export class InviteLookupBlockedError extends Error {
@@ -105,19 +113,26 @@ export class InviteLookupBlockedError extends Error {
   }
 }
 
-/** true = the invite document exists (link works for others); false = it
- *  doesn't (or rules predate invites); null = couldn't tell (offline). */
-export async function isInviteActive(code: string): Promise<boolean | null> {
+/** Whether other people can use `group`'s link right now:
+ *  'active'   – the invite document points at this group;
+ *  'inactive' – no invite yet (older group, or rules not deployed);
+ *  'taken'    – the code belongs to another group (reset the link);
+ *  'unknown'  – couldn't tell (offline). */
+export async function inviteStatus(group: Group): Promise<'active' | 'inactive' | 'taken' | 'unknown'> {
   try {
-    return (await getDoc(doc(db, 'invites', normalizeInviteCode(code)))).exists();
+    const snap = await getDoc(doc(db, 'invites', group.inviteCode));
+    if (!snap.exists()) return 'inactive';
+    const d = snap.data() as { groupId?: string; revoked?: boolean };
+    if (d.groupId !== group.id) return 'taken';
+    return d.revoked ? 'inactive' : 'active';
   } catch (error) {
-    return isPermissionDenied(error) ? false : null;
+    return isPermissionDenied(error) ? 'inactive' : 'unknown';
   }
 }
 
 // Checked by code, not class: transaction reads reject with a plain
 // FirebaseError rather than a FirestoreError instance.
-const isPermissionDenied = (e: unknown) =>
+export const isPermissionDenied = (e: unknown) =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'permission-denied';
 const byNewest = (a: Group, b: Group) => b.createdAt.localeCompare(a.createdAt);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -165,10 +180,12 @@ export async function findGroupByInvite(rawCode: string): Promise<InviteTarget |
   try {
     const snap = await getDoc(doc(db, 'invites', code));
     if (snap.exists()) {
-      const d = snap.data() as ReturnType<typeof inviteRecord>;
+      const d = snap.data() as ReturnType<typeof inviteRecord> & { revoked?: boolean };
+      if (d.revoked) throw new InviteRevokedError();
       return { code, groupId: d.groupId, groupName: d.groupName, ownerName: d.ownerName };
     }
   } catch (error) {
+    if (error instanceof InviteRevokedError) throw error;
     // permission-denied means rules that predate invite documents — try the
     // older lookups below. Anything else is a connectivity problem.
     if (!isPermissionDenied(error)) {
@@ -224,8 +241,8 @@ export async function ensureInvite(group: Group): Promise<void> {
   try {
     const ref = doc(db, 'invites', group.inviteCode);
     const snap = await getDoc(ref);
-    const d = snap.exists() ? (snap.data() as ReturnType<typeof inviteRecord>) : null;
-    if (d && d.groupId === group.id && d.groupName === group.name && d.ownerName === group.ownerName) return;
+    const d = snap.exists() ? (snap.data() as ReturnType<typeof inviteRecord> & { revoked?: boolean }) : null;
+    if (d && d.groupId === group.id && d.groupName === group.name && d.ownerName === group.ownerName && !d.revoked) return;
     if (d && d.groupId !== group.id) {
       console.warn(`Invite code ${group.inviteCode} already belongs to another group; not overwriting.`);
       return;
@@ -415,7 +432,8 @@ async function ownInviteExists(group: Group): Promise<boolean> {
  */
 export async function deleteGroup(group: Group): Promise<void> {
   const batch = writeBatch(db);
-  if (await ownInviteExists(group)) batch.delete(doc(db, 'invites', group.inviteCode));
+  // Retire the code rather than freeing it, so nobody can claim it later.
+  if (await ownInviteExists(group)) batch.update(doc(db, 'invites', group.inviteCode), { revoked: true });
   batch.delete(doc(db, 'groups', group.id));
   batch.set(doc(db, 'deletedGroups', group.id), { groupId: group.id, deletedAt: new Date().toISOString() });
   batch.delete(membershipRef(group.ownerId, group.id));
@@ -423,8 +441,7 @@ export async function deleteGroup(group: Group): Promise<void> {
     await batch.commit();
   } catch (error) {
     if (!isPermissionDenied(error)) throw new Error(`Couldn't delete the group — ${errorText(error)}`);
-    // Rules that predate tombstones.
-    await deleteDoc(doc(db, 'invites', group.inviteCode)).catch(() => undefined);
+    // Rules that predate tombstones (and invite documents).
     try {
       await deleteDoc(doc(db, 'groups', group.id));
     } catch (legacyError) {
@@ -447,7 +464,9 @@ export async function resetInviteCode(group: Group): Promise<Group> {
       const batch = writeBatch(db);
       batch.update(doc(db, 'groups', group.id), { inviteCode: next.inviteCode });
       batch.set(nextRef, inviteRecord(next));
-      if (await ownInviteExists(group)) batch.delete(doc(db, 'invites', group.inviteCode));
+      // The old code is retired, not freed: old links say "reset", and nobody
+      // can re-use the code to catch them.
+      if (await ownInviteExists(group)) batch.update(doc(db, 'invites', group.inviteCode), { revoked: true });
       await batch.commit();
       return next;
     } catch (error) {

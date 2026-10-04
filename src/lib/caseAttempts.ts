@@ -1,6 +1,7 @@
 import { collection, getDoc, getDocs, setDoc, doc } from 'firebase/firestore';
 import { db } from './firebase';
 import { CaseAttempt } from '../types';
+import { isPermissionDenied } from './groups';
 
 const CASE_ATTEMPTS_FALLBACK_KEY = 'monica_attempts';
 
@@ -36,21 +37,40 @@ export async function saveCaseAttempt(attempt: CaseAttempt): Promise<void> {
 }
 
 /** Retry this user's attempts that never reached the server (e.g. recorded
- *  while older rules rejected them). Only your own attempts can be uploaded. */
+ *  while older rules rejected them). Only your own attempts can be uploaded.
+ *  Entries already on the server, or that can never be accepted (case gone,
+ *  no longer a member), are dropped instead of retried forever. */
 export async function uploadPendingAttempts(userId: string): Promise<void> {
-  const pending = readPending();
-  const mine = pending.filter((a) => a.userId === userId);
+  const mine = readPending().filter((a) => a.userId === userId);
   if (mine.length === 0) return;
-  const done = new Set<string>();
+  const settled = new Set<string>();
   for (const a of mine) {
     try {
-      await uploadAttempt(a);
-      done.add(a.id);
+      const existing = await getDoc(doc(db, 'groups', a.groupId, 'cases', a.caseId, 'attempts', a.id));
+      if (existing.exists()) {
+        settled.add(a.id);
+        continue;
+      }
     } catch {
-      /* keep for next time */
+      /* can't read it — try the upload, which reports the real problem */
+    }
+    try {
+      await uploadAttempt(a);
+      settled.add(a.id);
+    } catch (error) {
+      if (!isPermissionDenied(error)) continue; // offline — keep for next time
+      try {
+        const [caseDoc, member] = await Promise.all([
+          getDoc(doc(db, 'groups', a.groupId, 'cases', a.caseId)),
+          getDoc(doc(db, 'groups', a.groupId, 'members', userId)),
+        ]);
+        if (!caseDoc.exists() || !member.exists()) settled.add(a.id);
+      } catch {
+        settled.add(a.id); // can't even read the group: it's gone or we left it
+      }
     }
   }
-  if (done.size) writePending(readPending().filter((a) => !done.has(a.id)));
+  if (settled.size) writePending(readPending().filter((a) => !settled.has(a.id)));
 }
 
 export async function listCaseAttempts(groupId: string, caseId: string): Promise<CaseAttempt[]> {

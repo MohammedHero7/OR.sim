@@ -100,7 +100,11 @@ How sharing works:
   9-character codes, so nobody can create a group that claims an older group's
   code in the meantime.
 - **Reset invite link** (owner, in the invite dialog) replaces the code; the old
-  link stops working at once and existing members stay in.
+  link stops working at once and existing members stay in. Retired codes are
+  kept as "revoked", never freed, so nobody can re-use one to catch old links.
+- Scenarios that only reached the owner's browser (a save that couldn't be
+  shared) are listed on the group page with **Share with the group** /
+  **Discard** — never uploaded silently.
 - Deleting a group leaves a tombstone, so its id can never be re-created by
   someone else to take over the roster and attempts it leaves behind.
 

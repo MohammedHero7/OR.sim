@@ -24,7 +24,7 @@ interface CompletionStats {
 }
 
 export default function ProcedureCompletion({ onContinue }: { onContinue: () => void }) {
-  const { patientState, actionLogs, elapsedSeconds, selectedScenario, stopSimulation, activeGroupCase } = useSim();
+  const { patientState, actionLogs, elapsedSeconds, selectedScenario, stopSimulation, activeGroupCase, clearActiveGroupCase } = useSim();
   const { user } = useAuth();
 
   const stats = calculateStats();
@@ -88,13 +88,16 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
           elapsedSeconds,
           completedAt: new Date().toISOString(),
         });
+        // Recorded (or queued to retry): this run is done as a group attempt,
+        // even if this screen is shown again.
+        clearActiveGroupCase();
       } catch (error) {
         console.error('Failed to save case attempt:', error);
       }
     };
 
     saveAttempt();
-  }, [selectedScenario, user, activeGroupCase, stats.score, stats.success, actionLogs, elapsedSeconds]);
+  }, [selectedScenario, user, activeGroupCase, clearActiveGroupCase, stats.score, stats.success, actionLogs, elapsedSeconds]);
 
   function calculateStats(): CompletionStats {
     const timeMinutes = Math.round(elapsedSeconds / 60);

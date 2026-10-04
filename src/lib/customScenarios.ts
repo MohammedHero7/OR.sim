@@ -50,36 +50,54 @@ export async function listGroupScenarios(groupId: string): Promise<CustomScenari
 }
 
 /**
- * Owner-only: upload group scenarios that only ever reached this browser's
- * fallback store (older rules rejected every save), so members can see them.
- * Returns how many were published.
+ * Group scenarios on this device that the group can't see: saves that failed
+ * (`_synced: false`), and copies from before the sync flag existed that are
+ * not on the server. The latter could also be scenarios deleted on another
+ * device, so nothing is uploaded automatically — the owner decides.
+ * Flag-less copies that *are* on the server are marked synced here.
  */
-export async function publishLocalGroupScenarios(groupId: string): Promise<number> {
+export async function listUnsharedGroupScenarios(groupId: string): Promise<CustomScenario[]> {
   const local = readLocalScenarios().filter((s) => s.groupId === groupId && s._synced !== true);
-  if (local.length === 0) return 0;
+  if (local.length === 0) return [];
   let remoteIds: Set<string>;
   try {
     const snapshot = await getDocs(collection(db, 'groups', groupId, 'customScenarios'));
     remoteIds = new Set(snapshot.docs.map((d) => d.id));
   } catch {
-    return 0; // can't read the group's scenarios — nothing safe to do
+    return []; // can't compare with the server — say nothing rather than guess
   }
-  let published = 0;
+  const unshared: CustomScenario[] = [];
   for (const s of local) {
+    if (s._synced === undefined && remoteIds.has(s.id)) upsertLocalScenario(withoutLocalFlags(s), true);
+    else unshared.push(withoutLocalFlags(s));
+  }
+  return unshared;
+}
+
+/** Owner-only: upload the given unshared scenarios. Returns how many made it. */
+export async function shareLocalGroupScenarios(groupId: string, ids: string[]): Promise<number> {
+  const wanted = new Set(ids);
+  let shared = 0;
+  for (const s of readLocalScenarios().filter((x) => x.groupId === groupId && wanted.has(x.id))) {
     const scenario = withoutLocalFlags(s);
-    if (remoteIds.has(s.id)) {
-      upsertLocalScenario(scenario, true);
-      continue;
-    }
     try {
       await setDoc(doc(db, 'groups', groupId, 'customScenarios', s.id), scenario);
       upsertLocalScenario(scenario, true);
-      published++;
+      shared++;
     } catch (error) {
-      console.warn('publishLocalGroupScenarios: could not publish', s.id, error);
+      console.warn('shareLocalGroupScenarios: could not share', s.id, error);
     }
   }
-  return published;
+  return shared;
+}
+
+/** Drop local-only copies the owner doesn't want to share. */
+export function discardLocalGroupScenarios(groupId: string, ids: string[]): void {
+  const drop = new Set(ids);
+  localStorage.setItem(
+    CUSTOM_SCENARIOS_FALLBACK_KEY,
+    JSON.stringify(readLocalScenarios().filter((s) => !(s.groupId === groupId && drop.has(s.id))))
+  );
 }
 
 export async function listPersonalScenarios(userId: string): Promise<CustomScenario[]> {
@@ -107,9 +125,14 @@ export async function saveCustomScenario(scenario: CustomScenario): Promise<void
     await setDoc(docRef, scenario);
     upsertLocalScenario(scenario, true);
   } catch (error) {
-    // Kept locally and uploaded later by publishLocalGroupScenarios.
+    // Keep it on this device so nothing is lost, but don't pretend it's shared:
+    // the builder shows this, and the group page offers to share it later.
     console.error('Failed to save scenario:', error);
     upsertLocalScenario(scenario, false);
+    throw new Error(
+      `Saved on this device only — it couldn't be shared (${error instanceof Error ? error.message : String(error)}). ` +
+        'Try again, or share it later from the group\'s Scenarios list.'
+    );
   }
 }
 
