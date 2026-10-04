@@ -1,5 +1,5 @@
 import { CheckCircle, XCircle, BarChart3, Clock, Zap } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSim } from '../../context/SimulationContext';
 import { useAuth } from '../../auth/AuthContext';
 import { ScenarioScore } from '../../types';
@@ -59,9 +59,12 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
     }
   }, [selectedScenario, user, stats.score, stats.success]);
 
-  // Save case attempt for group assignments
+  // Save case attempt for group assignments — once per completed run, even if
+  // the stats re-render.
+  const attemptSaved = useRef(false);
   useEffect(() => {
-    if (!selectedScenario || !user || !activeGroupCase) return;
+    if (!selectedScenario || !user || !activeGroupCase || attemptSaved.current) return;
+    attemptSaved.current = true;
 
     const saveAttempt = async () => {
       try {

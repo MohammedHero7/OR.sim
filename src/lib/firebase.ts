@@ -1,7 +1,7 @@
 // src/lib/firebase.ts
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 
 
 const firebaseConfig = {
@@ -19,7 +19,9 @@ const app = initializeApp(firebaseConfig);
 
 // Export other Firebase services
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// ignoreUndefinedProperties: optional fields (e.g. a dose that wasn't charted)
+// are dropped instead of the whole write being rejected.
+export const db = initializeFirestore(app, { ignoreUndefinedProperties: true }, firebaseConfig.firestoreDatabaseId);
 export const googleProvider = new GoogleAuthProvider();
 
 // --- Your existing Firestore error handling and types ---

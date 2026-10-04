@@ -11,10 +11,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidId(id) {
       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -27,6 +23,10 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId);
+    }
+
     // 3. Entity Validators
     function isValidGroup(data) {
       return data.id is string && data.id.size() <= 128
@@ -34,13 +34,14 @@ service cloud.firestore {
         && data.inviteCode is string && data.inviteCode.size() == 8
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.ownerName is string && data.ownerName.size() <= 100
-        && data.createdAt is string; // Validated against request.time in the operation
+        && data.createdAt is string;
     }
 
     function isValidMember(data) {
-      return data.id is string && data.id.size() <= 128
+      return data.keys().hasOnly(['id', 'groupId', 'userId', 'displayName', 'role', 'joinedAt', 'inviteCode'])
+        && data.id is string && data.id.size() <= 128
         && data.groupId is string && data.groupId.size() <= 128
-        && (data.userId == null || (data.userId is string && data.userId == request.auth.uid))
+        && data.userId is string && data.userId == request.auth.uid
         && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100
         && data.role in ['owner', 'student']
         && data.joinedAt is string;
@@ -56,22 +57,66 @@ service cloud.firestore {
         && data.createdAt is string;
     }
 
+    function isValidInvite(data, code) {
+      return data.keys().hasOnly(['code', 'groupId', 'groupName', 'ownerName', 'createdAt'])
+        && data.code == code
+        && data.groupId is string && isValidId(data.groupId)
+        && data.groupName is string && data.groupName.size() > 0 && data.groupName.size() <= 100
+        && data.ownerName is string && data.ownerName.size() <= 100
+        && data.createdAt is string;
+    }
+
     // 4. Access Control Helpers
     function isGroupMember(groupId) {
       return isSignedIn() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
     }
-    
-    // Guest joining helper - allows reading a group IF they have the correct invite code
-    function canAccessWithInvite(groupId, code) {
-      return get(/databases/$(database)/documents/groups/$(groupId)).data.inviteCode == code;
+
+    function isGroupOwner(groupId) {
+      return isSignedIn() && get(groupPath(groupId)).data.ownerId == request.auth.uid;
     }
 
     // 5. Collection Matches
+
+    // Invite lookup: the invite code is the document id, so knowing the code is
+    // what lets someone find (and later join) a group. Exact-id reads only — the
+    // collection can never be listed or searched. Readable before sign-in so the
+    // sign-in gate can say which group the visitor was invited to.
+    match /invites/{code} {
+      allow get: if isValidId(code);
+      allow list: if false;
+      // getAfter(): the invite is written in the same transaction that creates
+      // the group, so the group only exists in the post-write state.
+      allow create: if isSignedIn()
+                    && isValidInvite(incoming(), code)
+                    && getAfter(groupPath(incoming().groupId)).data.ownerId == request.auth.uid
+                    && getAfter(groupPath(incoming().groupId)).data.inviteCode == code;
+      // Refresh the denormalised names; an invite can never be re-pointed.
+      allow update: if isSignedIn()
+                    && isValidInvite(incoming(), code)
+                    && incoming().groupId == existing().groupId
+                    && get(groupPath(existing().groupId)).data.ownerId == request.auth.uid;
+      allow delete: if isSignedIn() && get(groupPath(existing().groupId)).data.ownerId == request.auth.uid;
+    }
+
+    // Everything under a user's own document is private to that user: the
+    // per-user index of groups they belong to (so joined groups follow them to
+    // any device), personal custom scenarios and scenario scores.
+    match /users/{userId}/{document=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Collection-group lookup of "member docs that are mine" — used to find
+    // groups joined before the per-user index existed.
+    match /{path=**}/members/{memberId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
     match /groups/{groupId} {
-      allow get: if isSignedIn() || canAccessWithInvite(groupId, request.query.inviteCode);
-      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
-      
-      allow create: if isSignedIn() 
+      // Members and the owner only. Invitees read the invite document instead.
+      allow get: if isSignedIn() && (existing().ownerId == request.auth.uid || isGroupMember(groupId));
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
                     && isValidGroup(incoming())
                     && incoming().id == groupId
                     && incoming().ownerId == request.auth.uid;
@@ -81,18 +126,46 @@ service cloud.firestore {
       match /members/{memberId} {
         allow list: if isGroupMember(groupId);
         allow get: if isGroupMember(groupId) || (isSignedIn() && memberId == request.auth.uid);
-        
-        allow create: if (isSignedIn() && isValidMember(incoming()) && incoming().id == memberId)
-                      || (isValidMember(incoming()) && incoming().role == 'student'); // Allow guests to join
-        
-        allow delete: if isSignedIn() && (memberId == request.auth.uid || get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid);
+
+        // You can only add yourself. The owner's own record is written in the
+        // group-creation transaction (hence getAfter); everyone else must
+        // present the group's current invite code.
+        allow create: if isSignedIn()
+                      && memberId == request.auth.uid
+                      && isValidMember(incoming())
+                      && incoming().id == memberId
+                      && incoming().groupId == groupId
+                      && (
+                        (incoming().role == 'owner' && getAfter(groupPath(groupId)).data.ownerId == request.auth.uid)
+                        || (incoming().role == 'student' && incoming().inviteCode == get(groupPath(groupId)).data.inviteCode)
+                      );
+
+        allow delete: if isSignedIn() && (memberId == request.auth.uid || isGroupOwner(groupId));
       }
 
       match /cases/{caseId} {
         allow read: if isGroupMember(groupId);
-        allow create: if isGroupMember(groupId) && isValidCase(incoming()) && incoming().id == caseId;
-        allow update: if isGroupMember(groupId) && isValidCase(incoming());
-        allow delete: if isGroupMember(groupId) && get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid;
+        allow create: if isGroupOwner(groupId) && isValidCase(incoming()) && incoming().id == caseId && incoming().groupId == groupId;
+        allow update: if isGroupOwner(groupId) && isValidCase(incoming()) && incoming().id == caseId && incoming().groupId == groupId;
+        allow delete: if isGroupOwner(groupId);
+
+        // Each member records their own attempts; the owner reviews everyone's.
+        match /attempts/{attemptId} {
+          allow read: if isGroupOwner(groupId) || (isGroupMember(groupId) && existing().userId == request.auth.uid);
+          allow create: if isGroupMember(groupId)
+                        && incoming().id == attemptId
+                        && incoming().userId == request.auth.uid
+                        && incoming().groupId == groupId
+                        && incoming().caseId == caseId
+                        && incoming().scenarioId == get(/databases/$(database)/documents/groups/$(groupId)/cases/$(caseId)).data.scenarioId;
+        }
+      }
+
+      // Scenarios the owner builds for the group; every member can run them.
+      match /customScenarios/{scenarioId} {
+        allow read: if isGroupMember(groupId);
+        allow create, update: if isGroupOwner(groupId) && incoming().id == scenarioId && incoming().groupId == groupId;
+        allow delete: if isGroupOwner(groupId);
       }
     }
 
