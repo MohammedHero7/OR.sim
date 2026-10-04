@@ -156,7 +156,8 @@ service cloud.firestore {
                         && incoming().id == attemptId
                         && incoming().userId == request.auth.uid
                         && incoming().groupId == groupId
-                        && incoming().caseId == caseId;
+                        && incoming().caseId == caseId
+                        && incoming().scenarioId == get(/databases/$(database)/documents/groups/$(groupId)/cases/$(caseId)).data.scenarioId;
         }
       }
 

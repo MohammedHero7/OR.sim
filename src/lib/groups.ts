@@ -81,14 +81,23 @@ function writeLocal<T>(key: string, value: T[]): void {
 // We check for Firestore connection by trying a simple action or checking config
 // In this environment, we assume Firebase is configured if we are here.
 
+// 32 symbols without look-alikes (0/O, 1/I). 8 symbols = 40 random bits; the
+// rules require exactly 8 characters.
+const INVITE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
 export function newInviteCode(): string {
-  // 6-character base32-ish token, URL-safe.
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
-  return Array.from(bytes)
-    .map((b) => b.toString(36).padStart(2, '0'))
-    .join('')
-    .slice(0, 8)
-    .toUpperCase();
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => INVITE_ALPHABET[b & 31]).join('');
+}
+
+/** true = the invite document exists (link works for others); false = it
+ *  doesn't (or rules predate invites); null = couldn't tell (offline). */
+export async function isInviteActive(code: string): Promise<boolean | null> {
+  try {
+    return (await getDoc(doc(db, 'invites', normalizeInviteCode(code)))).exists();
+  } catch (error) {
+    return isPermissionDenied(error) ? false : null;
+  }
 }
 
 // Checked by code, not class: transaction reads reject with a plain
@@ -480,11 +489,9 @@ export async function createCase(input: {
   try {
     await setDoc(doc(db, `groups/${input.groupId}/cases`, id), c);
     return c;
-  } catch {
-    const cases = readLocal<CaseRecord>(KEY_CASES);
-    cases.push(c);
-    writeLocal(KEY_CASES, cases);
-    return c;
+  } catch (error) {
+    // Don't fake it locally: a case only this browser can see helps nobody.
+    throw new Error(`Couldn't add the case — ${errorText(error)}`);
   }
 }
 

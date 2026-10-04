@@ -34,6 +34,7 @@ import {
   buildInviteUrl,
   ensureInvite,
   fetchGroupIfMember,
+  isInviteActive,
   findGroupByInvite,
   joinGroup,
   readInviteFromUrl,
@@ -50,6 +51,7 @@ import { CATEGORY_LABELS, CHANNELS } from '../../data/scenarioMeta';
 export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () => void }) {
   const { user } = useAuth();
   const [groups, setGroups] = useState<Group[]>([]);
+  const [groupsLoaded, setGroupsLoaded] = useState(false);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [showJoinByCode, setShowJoinByCode] = useState(false);
@@ -63,6 +65,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
     // Owned *and* joined groups, so a group entered via an invite link stays
     // reachable instead of vanishing once you leave the detail view.
     setGroups(await listMyGroups(user.id));
+    setGroupsLoaded(true);
   }, [user]);
 
   useEffect(() => {
@@ -78,7 +81,8 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
       if (!user.guest && (await fetchGroupIfMember(invite.groupId))) {
         // Already in it: re-joining is a no-op that also records the membership
         // for this account's other devices.
-        await joinGroup(invite, user.displayName, user.id).catch(() => undefined);
+        await joinGroup(invite, user.displayName.slice(0, 100), user.id).catch(() => undefined);
+        setPendingInvite(null);
         clearInviteFromUrl();
         await refreshGroups();
         setActiveGroupId(invite.groupId);
@@ -122,7 +126,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
   const confirmJoin = useCallback(
     async (displayName: string) => {
       if (!user || user.guest || !pendingInvite) return;
-      const name = displayName.trim() || user.displayName;
+      const name = (displayName.trim() || user.displayName).slice(0, 100);
       setJoinBusy(true);
       setJoinError(null);
       try {
@@ -155,6 +159,16 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
           <div className="absolute -bottom-32 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse" />
         </div>
         <div className="relative z-10 max-w-md mx-auto px-6 py-16">
+          {note && (
+            <div
+              role={note.tone === 'error' ? 'alert' : 'status'}
+              className={`mb-4 rounded-xl border px-4 py-3 text-sm ${
+                note.tone === 'error' ? 'border-red-400/50 bg-red-500/15 text-red-200' : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+              }`}
+            >
+              {note.text}
+            </div>
+          )}
           <GoogleSignInGate pendingGroupName={pendingInvite?.groupName ?? null} />
         </div>
       </div>
@@ -230,7 +244,11 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
               link or by entering its code.
             </p>
 
-            {groups.length === 0 ? (
+            {!groupsLoaded ? (
+              <div className="bg-white/5 rounded-xl border border-white/20 p-12 text-center text-sm text-slate-400" role="status">
+                Loading your groups…
+              </div>
+            ) : groups.length === 0 ? (
               <div className="bg-white/5 rounded-xl border border-white/20 backdrop-blur-sm p-12 text-center">
                 <Users size={32} className="mx-auto text-slate-400 mb-3" />
                 <p className="text-sm text-slate-300 mb-5">
@@ -479,6 +497,7 @@ function CreateGroupModal({
         autoFocus
         value={name}
         onChange={(e) => setName(e.target.value)}
+        maxLength={100}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
         placeholder='e.g. "CA-1 Spring Block 2026"'
         className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
@@ -841,7 +860,7 @@ function GroupDetail({
         )}
       </Card>
 
-      {showInvite && <InviteModal group={group} onClose={() => setShowInvite(false)} />}
+      {showInvite && <InviteModal group={group} isOwner={isOwner} onClose={() => setShowInvite(false)} />}
       {showAddCase && (
         <AddCaseModal
           groupId={group.id}
@@ -907,10 +926,25 @@ function Card({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function InviteModal({ group, onClose }: { group: Group; onClose: () => void }) {
+function InviteModal({ group, isOwner, onClose }: { group: Group; isOwner: boolean; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [active, setActive] = useState<boolean | null>(null);
   const url = buildInviteUrl(group.inviteCode);
+
+  // Is the link usable by other people yet? (It isn't until the invite
+  // document exists, which needs the current Firestore rules.)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (isOwner) await ensureInvite(group);
+      const ok = await isInviteActive(group.inviteCode);
+      if (!cancelled) setActive(ok);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [group, isOwner]);
 
   return (
     <ModalShell onClose={onClose} maxWidth="max-w-lg">
@@ -928,6 +962,17 @@ function InviteModal({ group, onClose }: { group: Group; onClose: () => void }) 
           <X size={18} />
         </button>
       </div>
+
+      {active === false && (
+        <div role="alert" className="mt-3 rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+          <div className="font-semibold">This link doesn't work for other people yet.</div>
+          <p className="mt-1 text-amber-200/80">
+            {isOwner
+              ? 'The updated Firestore security rules need to be deployed (README → "Groups, invites and Firestore rules"). Once they are, reopen this dialog — the link activates automatically.'
+              : 'Ask the group owner to open their Groups page once so the link activates.'}
+          </p>
+        </div>
+      )}
 
       <div className="mt-3">
         <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Invite link</label>
@@ -994,7 +1039,7 @@ function JoinPromptModal({
   onConfirm: (name: string) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(defaultName);
+  const [name, setName] = useState(defaultName.slice(0, 100));
   return (
     <ModalShell onClose={onCancel}>
       <div className="flex items-start justify-between mb-3">
@@ -1017,6 +1062,7 @@ function JoinPromptModal({
         autoFocus
         type="text"
         value={name}
+        maxLength={100}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && name.trim() && !busy) onConfirm(name);
@@ -1068,10 +1114,12 @@ function AddCaseModal({
   const [regionalId, setRegionalId] = useState<string>('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function submit() {
     if (!title.trim() || !scenarioId) return;
     setBusy(true);
+    setError(null);
     try {
       await createCase({
         groupId,
@@ -1081,6 +1129,8 @@ function AddCaseModal({
         notes: notes.trim(),
       });
       onCreated();
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -1180,6 +1230,12 @@ function AddCaseModal({
         />
       </Field>
 
+      {error && (
+        <div role="alert" className="mt-3 text-xs text-red-300">
+          {error}
+        </div>
+      )}
+
       <div className="mt-4 flex justify-end gap-2">
         <button
           onClick={onClose}
@@ -1234,7 +1290,7 @@ function CaseCard({
   const regional = caseRec.regionalTechniqueId
     ? REGIONAL_TECHNIQUES.find((r) => r.id === caseRec.regionalTechniqueId)
     : null;
-  const { startSimulation, setActiveGroupCase } = useSim();
+  const { startSimulation } = useSim();
 
   return (
     <div className="rounded-lg border border-white/15 bg-white/5 p-3">
@@ -1269,8 +1325,7 @@ function CaseCard({
         <button
           onClick={() => {
             if (scenario) {
-              setActiveGroupCase(groupId, caseRec.id);
-              startSimulation(scenario);
+              startSimulation(scenario, { groupId, caseId: caseRec.id });
               onOpen();
             }
           }}

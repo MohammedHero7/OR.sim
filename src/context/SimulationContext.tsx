@@ -21,7 +21,9 @@ interface SimContextValue {
   selectedScenario: Scenario | null;
   nibpCycling: boolean;
   fio2: number;
-  startSimulation: (scenario: Scenario) => void;
+  /** Pass `groupCase` when running a group case; any other start clears it so
+   *  the run isn't recorded as an attempt on the last group case. */
+  startSimulation: (scenario: Scenario, groupCase?: { groupId: string; caseId: string } | null) => void;
   stopSimulation: () => void;
   resumeSimulation: () => void;
   resetSimulation: () => void;
@@ -269,7 +271,9 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     []
   );
 
-  const startSimulation = useCallback(async (scenario: Scenario) => {
+  const startSimulation = useCallback(async (scenario: Scenario, groupCase?: { groupId: string; caseId: string } | null) => {
+    activeGroupCaseRef.current = groupCase ?? null;
+    setActiveGroupCase(groupCase ?? null);
     const initialState: PatientState = {
       ...defaultState,
       ...scenario.initialState,
