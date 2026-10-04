@@ -4,10 +4,11 @@ import { SCENARIOS } from '../../../data/scenarios';
 import { CATEGORY_LABELS, CATEGORY_ORDER, CHANNELS, DIFFICULTY } from '../../../data/scenarioMeta';
 import { ScenarioDraft, blankDraft, draftFromBuiltIn } from '../../../data/scenarioAuthoring';
 import { Scenario, ScenarioCategory } from '../../../types';
+import DescribePanel from './DescribePanel';
 import { DifficultyMeter, Trace } from './fields';
 import { eyebrowCls, inputCls } from './theme';
 
-export default function TemplateGallery({ onPick }: { onPick: (draft: ScenarioDraft) => void }) {
+export default function TemplateGallery({ onPick, focusDescribe }: { onPick: (draft: ScenarioDraft) => void; focusDescribe?: boolean }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ScenarioCategory | 'all'>('all');
 
@@ -29,14 +30,18 @@ export default function TemplateGallery({ onPick }: { onPick: (draft: ScenarioDr
         <div className={`${eyebrowCls} mb-2`}>New scenario</div>
         <h2 className="font-display text-3xl font-bold leading-tight text-[#E8F2F0]">How would you like to start?</h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#7E9A96]">
-          Begin from a blank chart, or adapt a case from the library. Templates copy the patient, starting vitals,
-          crisis timing and hints — everything stays editable.
+          Describe the case and let the generator draft it, begin from a blank chart, or adapt a case from the library.
+          Everything stays editable before you save.
         </p>
+
+        <div className="mt-7">
+          <DescribePanel onPick={onPick} autoFocus={focusDescribe} highlight={focusDescribe} />
+        </div>
 
         <button
           type="button"
           onClick={() => onPick(blankDraft())}
-          className="or-focus group mt-7 flex w-full items-center gap-4 rounded-lg border border-[rgba(47,224,138,0.35)] bg-[rgba(47,224,138,0.06)] p-5 text-left transition-colors hover:bg-[rgba(47,224,138,0.11)]"
+          className="or-focus group mt-4 flex w-full items-center gap-4 rounded-lg border border-[rgba(47,224,138,0.35)] bg-[rgba(47,224,138,0.06)] p-5 text-left transition-colors hover:bg-[rgba(47,224,138,0.11)]"
         >
           <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(47,224,138,0.15)] text-[#2FE08A]">
             <FilePlus2 size={22} />
