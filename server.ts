@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Anthropic from "@anthropic-ai/sdk";
+import { registerRecaptchaRoutes } from "./server/recaptcha.ts";
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -135,6 +136,11 @@ async function startServer() {
 
   // Express middleware
   app.use(express.json());
+  // One proxy hop in front (Render), so req.ip is the visitor, not the proxy.
+  app.set("trust proxy", 1);
+
+  // reCAPTCHA Enterprise assessments for protected actions
+  registerRecaptchaRoutes(app);
 
   // API endpoint for Claude scenario generation
   app.post("/api/generate-scenario", async (req, res) => {

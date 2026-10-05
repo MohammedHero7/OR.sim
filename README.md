@@ -112,6 +112,68 @@ If people see *"Invite codes can't be checked yet: the app's database security
 rules are out of date"*, the rules above haven't been deployed to the database
 the app uses yet.
 
+## reCAPTCHA and App Check
+
+The site uses a score-based (invisible) reCAPTCHA Enterprise key,
+`6Lc7Y98tAAAAAFNEj1NizuEczVh2K4197Lt0awcm`, in two ways:
+
+1. **Protected actions.** Sign-in (`LOGIN`), creating a group (`CREATE_GROUP`),
+   joining one (`JOIN_GROUP`) and looking up an invite code (`INVITE_LOOKUP`)
+   each fetch a fresh token in the browser (`src/lib/recaptcha.ts`). The token
+   goes to `POST /api/recaptcha/assess` (`server/recaptcha.ts`). The server asks
+   Google whether it is valid, whether it was issued for that action, and
+   whether its score is at least `RECAPTCHA_MIN_SCORE`. A request that fails
+   is stopped with a "couldn't confirm this came from a person" message.
+2. **Firebase App Check.** The same key backs App Check (`src/lib/firebase.ts`).
+   Once enforcement is on, Firestore and Auth refuse requests that don't come
+   from this site. The rules control who may read what; App Check controls
+   which clients may ask at all.
+
+### Setup
+
+1. **Key domains.** In Google Cloud console → Security → reCAPTCHA → the key,
+   list every domain the app runs on: `or-sim.onrender.com` and `localhost`.
+2. **API key for the server.** In Google Cloud console → APIs & Services →
+   Credentials, create an API key. Use the project that owns the reCAPTCHA
+   key. Restrict the API key to the **reCAPTCHA Enterprise API**.
+3. **Render environment.** Set these variables on the service:
+
+   | Variable | Value |
+   | --- | --- |
+   | `RECAPTCHA_PROJECT_ID` | the Google Cloud project ID that owns the key |
+   | `RECAPTCHA_API_KEY` | the API key from step 2 |
+   | `RECAPTCHA_MIN_SCORE` | optional, `0`–`1`, default `0.5` |
+   | `RECAPTCHA_FAIL_CLOSED` | optional, `true` to block protected actions while Google can't be reached |
+
+   Until the first two are set, the server skips assessments, logs that once,
+   and lets everything through.
+4. **App Check.** In Firebase console → App Check → Apps → the web app, register
+   **reCAPTCHA Enterprise** with the same site key. Leave enforcement off for a
+   few days and watch the request metrics. When nearly all traffic shows as
+   verified, enforce it for **Cloud Firestore** and **Authentication**.
+
+### Failure behaviour
+
+Infrastructure problems let the action through rather than lock people out.
+That covers the script being blocked by an extension or network, the server
+being unreachable (`npm run dev` without `server.ts`), the server not being
+configured, and Google not answering. A token that Google judges invalid, made
+for another action, or low-scoring is always refused. Assessments are rate
+limited to 20 per minute per IP. Google gives 10,000 free assessments a month.
+
+### Local development
+
+- `VITE_APPCHECK=off` in `.env.local` turns App Check off in the browser.
+  Enforced App Check would otherwise refuse `localhost` unless it's on the key.
+- Or keep it on with a debug token. Set `VITE_APPCHECK_DEBUG_TOKEN=true` once
+  and copy the token the browser console prints. Register it in Firebase
+  console → App Check → Manage debug tokens. Then put that token in
+  `VITE_APPCHECK_DEBUG_TOKEN`. Never use a debug token in production builds.
+
+Google's floating badge is hidden (`src/index.css`). The "Protected by
+reCAPTCHA" notice on the sign-in and group dialogs gives the attribution Google
+requires instead.
+
 ## Editing the patient avatar
 
 The avatar is hand-drawn SVG in

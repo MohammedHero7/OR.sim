@@ -57,6 +57,8 @@ import {
   discardLocalGroupScenarios,
 } from '../../lib/customScenarios';
 import { uploadPendingAttempts } from '../../lib/caseAttempts';
+import { HumanCheckFailedError, verifyHuman } from '../../lib/recaptcha';
+import RecaptchaNotice from '../auth/RecaptchaNotice';
 import { CATEGORY_LABELS, CHANNELS } from '../../data/scenarioMeta';
 
 export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () => void }) {
@@ -120,6 +122,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
     let cancelled = false;
     (async () => {
       try {
+        await verifyHuman('INVITE_LOOKUP');
         const invite = await findGroupByInvite(code);
         if (cancelled) return;
         if (!invite) {
@@ -150,6 +153,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
       setJoinBusy(true);
       setJoinError(null);
       try {
+        await verifyHuman('JOIN_GROUP');
         await joinGroup(invite, name, user.id);
       } catch (e) {
         setJoinError((e as Error).message);
@@ -385,16 +389,27 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | null }) {
-  const { signInWithGoogle } = useAuth();
+  const { signInWithGoogle, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function go() {
     setBusy(true);
     setError(null);
+    // Popup first (it must open straight from the click); reCAPTCHA in parallel.
+    const human = verifyHuman('LOGIN').then(
+      () => null,
+      (e: Error) => e
+    );
     const result = await signInWithGoogle();
+    const humanError = await human;
     setBusy(false);
-    if (!result.ok) setError(result.error ?? 'Sign-in failed');
+    if (!result.ok) {
+      setError(result.error ?? 'Sign-in failed');
+    } else if (humanError) {
+      await signOut();
+      setError(humanError.message);
+    }
   }
 
   return (
@@ -433,6 +448,7 @@ function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | nu
       <p className="mt-4 text-xs text-slate-500">
         You can keep exploring scenarios and the library as a guest — only the Group section needs Google.
       </p>
+      <RecaptchaNotice className="mt-3" />
     </div>
   );
 }
@@ -497,6 +513,7 @@ function CreateGroupModal({
     setBusy(true);
     setError(null);
     try {
+      await verifyHuman('CREATE_GROUP');
       const g = await createGroup(user.id, user.displayName, name.trim());
       onCreated(g);
     } catch (e) {
@@ -525,7 +542,8 @@ function CreateGroupModal({
         className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
       />
       {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
-      <div className="mt-5 flex justify-end gap-2">
+      <RecaptchaNotice className="mt-3" />
+      <div className="mt-4 flex justify-end gap-2">
         <button
           onClick={onClose}
           className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium"
@@ -566,6 +584,7 @@ function JoinByCodeModal({
     setBusy(true);
     setError(null);
     try {
+      await verifyHuman('INVITE_LOOKUP');
       const invite = await findGroupByInvite(c);
       if (!invite) {
         setError(`Code "${c}": No active group uses this code. It may be mistyped, its link may have been reset, or — for groups made before the latest update — the owner hasn't opened their Groups page since.`);
@@ -574,7 +593,7 @@ function JoinByCodeModal({
       onResolved(invite);
     } catch (e) {
       setError(
-        e instanceof InviteLookupBlockedError || e instanceof InviteRevokedError
+        e instanceof InviteLookupBlockedError || e instanceof InviteRevokedError || e instanceof HumanCheckFailedError
           ? e.message
           : `Couldn't check that code — ${(e as Error).message}`
       );
@@ -606,6 +625,7 @@ function JoinByCodeModal({
         className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 font-mono tracking-widest uppercase focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
       />
       {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+      <RecaptchaNotice className="mt-3" />
       <div className="mt-5 flex justify-end gap-2">
         <button
           onClick={onClose}
@@ -1203,6 +1223,7 @@ function JoinPromptModal({
           {error}
         </div>
       )}
+      <RecaptchaNotice className="mt-3" />
 
       <div className="mt-5 flex gap-2 justify-end">
         <button

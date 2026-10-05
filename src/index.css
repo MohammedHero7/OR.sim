@@ -4,6 +4,10 @@
 
 * { box-sizing: border-box; }
 
+/* reCAPTCHA's floating badge would cover the simulator console; the required
+   attribution is shown next to each protected action instead (RecaptchaNotice). */
+.grecaptcha-badge { visibility: hidden; }
+
 body {
   margin: 0;
   font-family: 'Inter', system-ui, sans-serif;

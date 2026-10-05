@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { User } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { findGroupByInvite, readInviteFromUrl } from '../../lib/groups';
+import { verifyHuman } from '../../lib/recaptcha';
+import RecaptchaNotice from './RecaptchaNotice';
 
 export default function SignInPanel() {
-  const { signInWithGoogle, signInAsGuest } = useAuth();
+  const { signInWithGoogle, signInAsGuest, signOut } = useAuth();
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,9 +29,22 @@ export default function SignInPanel() {
   async function onGoogle() {
     setBusy(true);
     setError(null);
+    // The popup must open straight from the click (browsers block popups after
+    // an await), so the reCAPTCHA check runs alongside it and a failed check
+    // signs the session out again.
+    const human = verifyHuman('LOGIN').then(
+      () => null,
+      (e: Error) => e
+    );
     const result = await signInWithGoogle();
+    const humanError = await human;
     setBusy(false);
-    if (!result.ok) setError(result.error ?? 'Sign-in failed');
+    if (!result.ok) {
+      setError(result.error ?? 'Sign-in failed');
+    } else if (humanError) {
+      await signOut();
+      setError(humanError.message);
+    }
   }
 
   async function onGuest() {
@@ -38,6 +53,15 @@ export default function SignInPanel() {
       return;
     }
     setError(null);
+    setBusy(true);
+    try {
+      await verifyHuman('LOGIN');
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    } finally {
+      setBusy(false);
+    }
     // Just sign in. If there's a pending invite, GroupsView handles the join
     // (and the display-name prompt) once the app loads — keeping a single,
     // consistent join path for both guest and Google sign-in.
@@ -100,14 +124,15 @@ export default function SignInPanel() {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && onGuest()}
+                onKeyDown={(e) => e.key === 'Enter' && !busy && onGuest()}
                 placeholder="Your name"
                 className="w-full pl-9 pr-3 py-2 text-sm bg-[#0A1212] text-[#E8F2F0] placeholder-[#5E7A77] border border-[rgba(148,196,189,0.2)] rounded-lg focus:outline-none focus:border-[#2FE08A] transition-colors"
               />
             </div>
             <button
               onClick={onGuest}
-              className="or-focus px-4 py-2 bg-[rgba(47,224,138,0.12)] hover:bg-[#2FE08A] border border-[rgba(47,224,138,0.5)] text-[#2FE08A] hover:text-[#06140D] text-sm font-semibold rounded-lg transition-colors"
+              disabled={busy}
+              className="or-focus px-4 py-2 disabled:opacity-50 bg-[rgba(47,224,138,0.12)] hover:bg-[#2FE08A] border border-[rgba(47,224,138,0.5)] text-[#2FE08A] hover:text-[#06140D] text-sm font-semibold rounded-lg transition-colors"
             >
               Enter
             </button>
@@ -128,6 +153,8 @@ export default function SignInPanel() {
             {error}
           </div>
         )}
+
+        <RecaptchaNotice className="mt-5 text-center" />
       </div>
     </div>
   );

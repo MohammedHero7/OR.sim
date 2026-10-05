@@ -22,3 +22,7 @@ services:
         sync: false
       - key: VITE_FIREBASE_FIRESTORE_DATABASE_ID
         sync: false
+      - key: RECAPTCHA_PROJECT_ID
+        sync: false
+      - key: RECAPTCHA_API_KEY
+        sync: false
