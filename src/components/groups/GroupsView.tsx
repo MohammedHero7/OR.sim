@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Users,
   Plus,
@@ -389,7 +389,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | null }) {
-  const { signInWithGoogle, signOut } = useAuth();
+  const { signInWithGoogle } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -401,15 +401,9 @@ function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | nu
       () => null,
       (e: Error) => e
     );
-    const result = await signInWithGoogle();
-    const humanError = await human;
+    const result = await signInWithGoogle(human);
     setBusy(false);
-    if (!result.ok) {
-      setError(result.error ?? 'Sign-in failed');
-    } else if (humanError) {
-      await signOut();
-      setError(humanError.message);
-    }
+    if (!result.ok) setError(result.error ?? 'Sign-in failed');
   }
 
   return (
@@ -504,12 +498,15 @@ function CreateGroupModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const inFlight = useRef(false);
+
   async function submit() {
-    if (!user) return;
+    if (!user || inFlight.current) return;
     if (!name.trim()) {
       setError('Group needs a name.');
       return;
     }
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -519,6 +516,7 @@ function CreateGroupModal({
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }

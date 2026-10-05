@@ -3,7 +3,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { initializeFirestore } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { RECAPTCHA_SITE_KEY } from './recaptcha';
+import { RECAPTCHA_SITE_KEY, loadEnterprise } from './recaptcha';
 
 
 const firebaseConfig = {
@@ -42,13 +42,32 @@ if (typeof window !== 'undefined' && import.meta.env.VITE_APPCHECK !== 'off') {
   } else {
     try {
       initializeAppCheck(app, {
-        provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
+        provider: guardedProvider(new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY)),
         isTokenAutoRefreshEnabled: true,
       });
     } catch (error) {
       console.warn('App Check could not start; requests will go without App Check tokens.', error);
     }
   }
+}
+
+/**
+ * The script can load while the rest of reCAPTCHA never does (gstatic.com
+ * blocked, a proxy breaking it). The provider would then wait without a
+ * timeout, holding up every Firestore and Auth request. This makes it fail
+ * instead once reCAPTCHA gives up (8s), and App Check carries on without a
+ * token, which is what it does for any provider error.
+ */
+function guardedProvider(provider: ReCaptchaEnterpriseProvider): ReCaptchaEnterpriseProvider {
+  // getToken isn't in the public typings, but it is what App Check calls.
+  const internal = provider as unknown as { getToken?: (...args: unknown[]) => Promise<unknown> };
+  const getToken = internal.getToken;
+  if (typeof getToken !== 'function') return provider;
+  internal.getToken = async (...args: unknown[]) => {
+    if (!(await loadEnterprise())) throw new Error('reCAPTCHA is unavailable, so no App Check token.');
+    return getToken.apply(provider, args);
+  };
+  return provider;
 }
 
 // Export other Firebase services

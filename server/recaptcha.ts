@@ -8,7 +8,11 @@
 //   RECAPTCHA_API_KEY     API key restricted to the reCAPTCHA Enterprise API
 //   RECAPTCHA_SITE_KEY    optional, defaults to the site key the app ships
 //   RECAPTCHA_MIN_SCORE   optional, 0–1, default 0.5
+//   RECAPTCHA_DAILY_BUDGET optional, most assessments to create per UTC day,
+//                         default 250 (keeps a month under the free 10,000,
+//                         which App Check's own assessments also draw on)
 //   RECAPTCHA_FAIL_CLOSED optional, "true" to reject when Google can't be asked
+//                         (not configured, unreachable, over budget, rate limited)
 // Without PROJECT_ID + API_KEY every request is allowed (and logged once), so
 // the app keeps working until it's configured.
 
@@ -18,26 +22,74 @@ const DEFAULT_SITE_KEY = "6Lc7Y98tAAAAAFNEj1NizuEczVh2K4197Lt0awcm";
 const ACTIONS = new Set(["LOGIN", "CREATE_GROUP", "JOIN_GROUP", "INVITE_LOOKUP"]);
 const API_BASE = process.env.RECAPTCHA_API_BASE || "https://recaptchaenterprise.googleapis.com";
 
-// Each call creates a (billable after 10k/month) assessment, so cap how often
-// one client can ask.
+// Each call creates a (billable after 10k/month) assessment, and anyone can
+// post junk tokens here, so cap what one client and everyone together can spend.
 const WINDOW_MS = 60_000;
-const MAX_PER_WINDOW = 20;
+const MAX_PER_WINDOW = 10;
 const hits = new Map<string, number[]>();
+
+/** IPv6 clients usually get a whole /64, so count them per prefix. */
+export function clientKey(ip: string): string {
+  const addr = ip.replace(/^::ffff:/i, "").replace(/%.*$/, "");
+  if (!addr.includes(":")) return addr;
+  const [head, tail] = addr.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  return groups
+    .slice(0, 4)
+    .map((g) => g.toLowerCase().replace(/^0+(?=.)/, ""))
+    .join(":") + "::/64";
+}
 
 function rateLimited(ip: string): boolean {
   const now = Date.now();
-  const recent = (hits.get(ip) || []).filter((t) => now - t < WINDOW_MS);
-  recent.push(now);
-  hits.set(ip, recent);
+  const key = clientKey(ip);
+  const recent = (hits.get(key) || []).filter((t) => now - t < WINDOW_MS);
+  // Refused requests don't count, so retries can't keep a client locked out.
+  const limited = recent.length >= MAX_PER_WINDOW;
+  if (!limited) recent.push(now);
+  hits.set(key, recent);
   if (hits.size > 10_000) {
-    for (const [key, times] of hits) if (!times.some((t) => now - t < WINDOW_MS)) hits.delete(key);
+    for (const [k, times] of hits) if (!times.some((t) => now - t < WINDOW_MS)) hits.delete(k);
   }
-  return recent.length > MAX_PER_WINDOW;
+  return limited;
+}
+
+let budgetDay = "";
+let spentToday = 0;
+let warnedBudgetDay = "";
+
+/** Counts one assessment against today's budget; false once it's used up. */
+function takeFromBudget(): boolean {
+  const parsed = Number(process.env.RECAPTCHA_DAILY_BUDGET);
+  const budget = process.env.RECAPTCHA_DAILY_BUDGET && Number.isFinite(parsed) ? parsed : 250;
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== budgetDay) {
+    budgetDay = today;
+    spentToday = 0;
+  }
+  if (spentToday >= budget) {
+    if (warnedBudgetDay !== today) {
+      console.warn(`reCAPTCHA: daily budget of ${budget} assessments used up — skipping assessments until tomorrow (UTC).`);
+      warnedBudgetDay = today;
+    }
+    return false;
+  }
+  spentToday++;
+  return true;
 }
 
 export interface Verdict {
   ok: boolean;
-  reason?: "not-configured" | "unavailable" | "invalid-token" | "action-mismatch" | "low-score";
+  reason?:
+    | "not-configured"
+    | "unavailable"
+    | "rate-limited"
+    | "over-budget"
+    | "invalid-token"
+    | "action-mismatch"
+    | "low-score";
 }
 
 interface Assessment {
@@ -66,8 +118,11 @@ export async function assess(token: string, action: string, meta: { ip?: string;
       console.warn("reCAPTCHA: RECAPTCHA_PROJECT_ID / RECAPTCHA_API_KEY not set — assessments are skipped.");
       warnedUnconfigured = true;
     }
-    return failClosed ? { ok: false, reason: "not-configured" } : { ok: true, reason: "not-configured" };
+    return { ok: !failClosed, reason: "not-configured" };
   }
+  // Limits only matter once assessments cost something.
+  if (rateLimited(meta.ip || "unknown")) return { ok: !failClosed, reason: "rate-limited" };
+  if (!takeFromBudget()) return { ok: !failClosed, reason: "over-budget" };
   const parsed = Number(process.env.RECAPTCHA_MIN_SCORE);
   const minScore = process.env.RECAPTCHA_MIN_SCORE && Number.isFinite(parsed) ? parsed : 0.5;
 
@@ -93,7 +148,7 @@ export async function assess(token: string, action: string, meta: { ip?: string;
     );
     if (!res.ok) {
       console.error(`reCAPTCHA: assessment failed with HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      return failClosed ? { ok: false, reason: "unavailable" } : { ok: true, reason: "unavailable" };
+      return { ok: !failClosed, reason: "unavailable" };
     }
     const assessment = (await res.json()) as Assessment;
     const verdict = judge(assessment, action, minScore);
@@ -106,7 +161,7 @@ export async function assess(token: string, action: string, meta: { ip?: string;
     return verdict;
   } catch (error) {
     console.error("reCAPTCHA: assessment request error", error);
-    return failClosed ? { ok: false, reason: "unavailable" } : { ok: true, reason: "unavailable" };
+    return { ok: !failClosed, reason: "unavailable" };
   } finally {
     clearTimeout(timeout);
   }
@@ -119,7 +174,6 @@ export function registerRecaptchaRoutes(app: Express): void {
       return res.status(400).json({ ok: false, reason: "bad-request" });
     }
     const ip = req.ip || req.socket.remoteAddress || "unknown";
-    if (rateLimited(ip)) return res.status(429).json({ ok: false, reason: "rate-limited" });
     const verdict = await assess(token, action, { ip, userAgent: req.get("user-agent") });
     // Only ok/reason go back — never the score, which would help tune a bot.
     res.json({ ok: verdict.ok, reason: verdict.reason });

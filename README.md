@@ -132,7 +132,9 @@ The site uses a score-based (invisible) reCAPTCHA Enterprise key,
 ### Setup
 
 1. **Key domains.** In Google Cloud console → Security → reCAPTCHA → the key,
-   list every domain the app runs on: `or-sim.onrender.com` and `localhost`.
+   list the domains the app is served from (`or-sim.onrender.com`). Don't add
+   `localhost`: anyone could then run a copy of the site locally and get
+   tokens App Check accepts. For local development, see below.
 2. **API key for the server.** In Google Cloud console → APIs & Services →
    Credentials, create an API key. Use the project that owns the reCAPTCHA
    key. Restrict the API key to the **reCAPTCHA Enterprise API**.
@@ -143,7 +145,9 @@ The site uses a score-based (invisible) reCAPTCHA Enterprise key,
    | `RECAPTCHA_PROJECT_ID` | the Google Cloud project ID that owns the key |
    | `RECAPTCHA_API_KEY` | the API key from step 2 |
    | `RECAPTCHA_MIN_SCORE` | optional, `0`–`1`, default `0.5` |
-   | `RECAPTCHA_FAIL_CLOSED` | optional, `true` to block protected actions while Google can't be reached |
+   | `RECAPTCHA_DAILY_BUDGET` | optional, most assessments per UTC day, default `250` |
+   | `RECAPTCHA_FAIL_CLOSED` | optional, `true` to refuse protected actions when no assessment can be made |
+   | `TRUST_PROXY_HOPS` | optional, proxies in front of the server, default `3` (Render) |
 
    Until the first two are set, the server skips assessments, logs that once,
    and lets everything through.
@@ -154,21 +158,46 @@ The site uses a score-based (invisible) reCAPTCHA Enterprise key,
 
 ### Failure behaviour
 
-Infrastructure problems let the action through rather than lock people out.
-That covers the script being blocked by an extension or network, the server
-being unreachable (`npm run dev` without `server.ts`), the server not being
-configured, and Google not answering. A token that Google judges invalid, made
-for another action, or low-scoring is always refused. Assessments are rate
-limited to 20 per minute per IP. Google gives 10,000 free assessments a month.
+Only Google's verdict refuses an action: a token it judges invalid, made for
+another action, or low-scoring. Anything else lets the action through rather
+than lock people out:
+
+- the script is blocked by an extension or network (protected actions then
+  wait at most 8 seconds once, and about none after that);
+- the server is unreachable (`npm run dev` without `server.ts`) or not
+  configured;
+- Google doesn't answer;
+- a network address has asked for more than 10 assessments in a minute (a
+  class on one hospital Wi-Fi shares an address);
+- the day's `RECAPTCHA_DAILY_BUDGET` is used up.
+
+With `RECAPTCHA_FAIL_CLOSED=true` those cases refuse the action instead, with a
+message saying it's not a verdict on the person.
+
+The limits are there because anyone can send tokens to the endpoint, and every
+assessment counts. Google gives 10,000 free assessments a month, and App Check
+creates assessments of its own each time a visitor's App Check token is
+refreshed (about hourly). The default budget of 250 a day leaves room for that.
+Before turning on App Check enforcement, enable billing on the Google Cloud
+project. Without it, running out of free assessments shuts out every visitor
+until the month ends. Then set a budget alert.
+
+If App Check is on but reCAPTCHA never finishes loading, App Check gives up
+after 8 seconds and requests go without a token. That changes nothing until
+enforcement is on; after that, those visitors can't use groups.
 
 ### Local development
 
-- `VITE_APPCHECK=off` in `.env.local` turns App Check off in the browser.
-  Enforced App Check would otherwise refuse `localhost` unless it's on the key.
-- Or keep it on with a debug token. Set `VITE_APPCHECK_DEBUG_TOKEN=true` once
-  and copy the token the browser console prints. Register it in Firebase
-  console → App Check → Manage debug tokens. Then put that token in
-  `VITE_APPCHECK_DEBUG_TOKEN`. Never use a debug token in production builds.
+- Leave `RECAPTCHA_PROJECT_ID` / `RECAPTCHA_API_KEY` unset locally. Tokens from
+  a domain that isn't on the key don't pass, and an unconfigured server allows
+  everything.
+- `VITE_APPCHECK=off` in `.env.local` turns App Check off in the browser. That
+  works until enforcement is on. After that, Firestore refuses local requests
+  unless they carry a debug token.
+- To use a debug token, set `VITE_APPCHECK_DEBUG_TOKEN=true` once and copy the
+  token the browser console prints. Register it in Firebase console → App Check
+  → Manage debug tokens, then put that token in `VITE_APPCHECK_DEBUG_TOKEN`.
+  Never use a debug token in production builds.
 
 Google's floating badge is hidden (`src/index.css`). The "Protected by
 reCAPTCHA" notice on the sign-in and group dialogs gives the attribution Google

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { 
   onAuthStateChanged, 
   signInWithPopup, 
@@ -19,7 +19,12 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  /**
+   * `check` runs alongside the popup (which has to open straight from the
+   * click). If it resolves to an error, the Google session is dropped before
+   * anyone sees it and whoever was signed in before (e.g. a guest) stays.
+   */
+  signInWithGoogle: (check?: Promise<Error | null>) => Promise<{ ok: boolean; error?: string }>;
   signInAsGuest: (displayName: string) => void;
   signOut: () => Promise<void>;
 }
@@ -31,6 +36,8 @@ const GUEST_KEY = 'monica_guest_user';
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  // Set while a sign-in waits on its check; the auth listener leaves `user` alone meanwhile.
+  const pendingCheck = useRef(false);
 
   useEffect(() => {
     // Try to restore a guest session immediately
@@ -52,8 +59,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
-        setUser(toAuthUser(firebaseUser));
-        localStorage.removeItem(GUEST_KEY);
+        if (!pendingCheck.current) {
+          setUser(toAuthUser(firebaseUser));
+          localStorage.removeItem(GUEST_KEY);
+        }
       } else if (!localStorage.getItem(GUEST_KEY)) {
         setUser(null);
       }
@@ -63,16 +72,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (check?: Promise<Error | null>) => {
+    pendingCheck.current = !!check;
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      if (result.user) {
-        return { ok: true };
+      if (!result.user) {
+        return { ok: false, error: 'No user returned from Google sign-in' };
       }
-      return { ok: false, error: 'No user returned from Google sign-in' };
+      if (check) {
+        const failure = await check;
+        if (failure) {
+          // Not the context's signOut: that would also end a guest session.
+          await firebaseSignOut(auth).catch((e) => console.error('Sign out error:', e));
+          return { ok: false, error: failure.message };
+        }
+        setUser(toAuthUser(result.user));
+        localStorage.removeItem(GUEST_KEY);
+      }
+      return { ok: true };
     } catch (e) {
       console.error('Login error:', e);
       return { ok: false, error: (e as Error).message };
+    } finally {
+      pendingCheck.current = false;
     }
   }, []);
 

@@ -6,7 +6,7 @@ import { verifyHuman } from '../../lib/recaptcha';
 import RecaptchaNotice from './RecaptchaNotice';
 
 export default function SignInPanel() {
-  const { signInWithGoogle, signInAsGuest, signOut } = useAuth();
+  const { signInWithGoogle, signInAsGuest } = useAuth();
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,21 +30,14 @@ export default function SignInPanel() {
     setBusy(true);
     setError(null);
     // The popup must open straight from the click (browsers block popups after
-    // an await), so the reCAPTCHA check runs alongside it and a failed check
-    // signs the session out again.
+    // an await), so the reCAPTCHA check runs alongside it.
     const human = verifyHuman('LOGIN').then(
       () => null,
       (e: Error) => e
     );
-    const result = await signInWithGoogle();
-    const humanError = await human;
+    const result = await signInWithGoogle(human);
     setBusy(false);
-    if (!result.ok) {
-      setError(result.error ?? 'Sign-in failed');
-    } else if (humanError) {
-      await signOut();
-      setError(humanError.message);
-    }
+    if (!result.ok) setError(result.error ?? 'Sign-in failed');
   }
 
   async function onGuest() {

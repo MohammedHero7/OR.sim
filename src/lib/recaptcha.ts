@@ -16,26 +16,35 @@ interface Enterprise {
 declare global {
   interface Window {
     grecaptcha?: { enterprise?: Enterprise };
+    /** Set by the index.html tag's onerror when the script can't load. */
+    __recaptchaFailed?: boolean;
   }
 }
 
-/** Shown when the backend judges a request to be automated. */
+/** Shown when the backend refuses a protected action. */
 export class HumanCheckFailedError extends Error {
-  constructor() {
-    super(
-      "We couldn't confirm this came from a person (reCAPTCHA). Please try again — if it keeps happening, " +
-        'try another browser or network, or turn off extensions that block Google scripts.'
-    );
+  constructor(
+    message = "We couldn't confirm this came from a person (reCAPTCHA). Please try again — if it keeps happening, " +
+      'try another browser or network, or turn off extensions that block Google scripts.'
+  ) {
+    super(message);
   }
 }
 
 const SCRIPT_SRC = `https://www.google.com/recaptcha/enterprise.js?render=${RECAPTCHA_SITE_KEY}`;
 
 let ready: Promise<Enterprise | null> | null = null;
+let failedBefore = false;
 
-/** The loaded API, or null if it can't be loaded (blocked, offline). */
-function loadEnterprise(timeoutMs = 8000): Promise<Enterprise | null> {
+/**
+ * The loaded API, or null if it can't be loaded (blocked, offline). Waits up
+ * to 8s the first time; once that has failed, later calls only give a late
+ * load a moment, so a blocked script doesn't stall every action.
+ */
+export function loadEnterprise(): Promise<Enterprise | null> {
   if (ready) return ready;
+  if (window.__recaptchaFailed && !window.grecaptcha?.enterprise) return Promise.resolve(null);
+  const timeoutMs = failedBefore ? 300 : 8000;
   ready = new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), timeoutMs);
     const whenReady = () => {
@@ -53,6 +62,10 @@ function loadEnterprise(timeoutMs = 8000): Promise<Enterprise | null> {
       const s = document.createElement('script');
       s.src = SCRIPT_SRC;
       s.async = true;
+      s.onerror = () => {
+        window.__recaptchaFailed = true;
+        resolve(null);
+      };
       document.head.appendChild(s);
     }
     const poll = setInterval(() => {
@@ -62,7 +75,10 @@ function loadEnterprise(timeoutMs = 8000): Promise<Enterprise | null> {
   });
   // A failed load shouldn't stick for the whole session.
   ready.then((api) => {
-    if (!api) ready = null;
+    if (!api) {
+      failedBefore = true;
+      ready = null;
+    }
   });
   return ready;
 }
@@ -90,19 +106,25 @@ export async function getRecaptchaToken(action: RecaptchaAction): Promise<string
 export async function verifyHuman(action: RecaptchaAction): Promise<void> {
   const token = await getRecaptchaToken(action);
   if (!token) return;
-  let verdict: { ok?: boolean } | null = null;
+  let verdict: { ok?: boolean; reason?: string } | null = null;
   try {
     const res = await fetch('/api/recaptcha/assess', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, action }),
     });
-    if (res.status === 429) throw new HumanCheckFailedError();
     if (!res.ok) return;
     verdict = await res.json();
-  } catch (error) {
-    if (error instanceof HumanCheckFailedError) throw error;
+  } catch {
     return; // backend unreachable (e.g. `npm run dev` without server.ts)
   }
-  if (verdict && verdict.ok === false) throw new HumanCheckFailedError();
+  if (verdict?.ok !== false) return;
+  // Only a server set to fail closed refuses for these; they aren't a verdict on the person.
+  if (verdict.reason === 'rate-limited') {
+    throw new HumanCheckFailedError('Too many attempts from your network just now. Wait a minute and try again.');
+  }
+  if (verdict.reason === 'not-configured' || verdict.reason === 'unavailable' || verdict.reason === 'over-budget') {
+    throw new HumanCheckFailedError("The security check isn't available right now. Please try again in a few minutes.");
+  }
+  throw new HumanCheckFailedError();
 }
