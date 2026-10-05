@@ -48,6 +48,8 @@ interface SimContextValue {
   // Custom scenario group context
   setActiveGroupCase: (groupId: string, caseId: string) => void;
   activeGroupCase: { groupId: string; caseId: string } | null;
+  /** Call once the run's attempt is recorded, so it can't be recorded twice. */
+  clearActiveGroupCase: () => void;
 }
 
 const defaultState: PatientState = {
@@ -335,6 +337,8 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
 
   const resetSimulation = useCallback(() => {
     firedEventsRef.current = new Set();
+    activeGroupCaseRef.current = null;
+    setActiveGroupCase(null);
     setIsRunning(false);
     setPatientState(defaultState);
     setActionLogs([]);
@@ -673,6 +677,11 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     setPatientState((prev) => applyMedicationEffect(prev, partial));
   }, []);
 
+  const clearActiveGroupCase = useCallback(() => {
+    activeGroupCaseRef.current = null;
+    setActiveGroupCase(null);
+  }, []);
+
   const setActiveGroupCaseCallback = useCallback((groupId: string, caseId: string) => {
     activeGroupCaseRef.current = { groupId, caseId };
     setActiveGroupCase({ groupId, caseId });
@@ -917,6 +926,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
         shareLink,
         setActiveGroupCase: setActiveGroupCaseCallback,
         activeGroupCase,
+        clearActiveGroupCase,
       }}
     >
       {children}

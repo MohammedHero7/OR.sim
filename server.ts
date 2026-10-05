@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Anthropic from "@anthropic-ai/sdk";
+import { registerRecaptchaRoutes } from "./server/recaptcha.ts";
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -135,6 +136,16 @@ async function startServer() {
 
   // Express middleware
   app.use(express.json());
+  // Proxies in front of the app, so req.ip is the visitor rather than a proxy:
+  // 3 on Render (Cloudflare plus two of its own), none elsewhere unless
+  // TRUST_PROXY_HOPS says so. Trusting more hops than exist lets clients
+  // choose their own address.
+  const hopsSetting = process.env.TRUST_PROXY_HOPS?.trim();
+  const proxyHops = hopsSetting ? Number(hopsSetting) : process.env.RENDER ? 3 : 0;
+  app.set("trust proxy", Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 0);
+
+  // reCAPTCHA Enterprise assessments for protected actions
+  registerRecaptchaRoutes(app);
 
   // API endpoint for Claude scenario generation
   app.post("/api/generate-scenario", async (req, res) => {

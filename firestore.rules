@@ -28,10 +28,13 @@ service cloud.firestore {
     }
 
     // 3. Entity Validators
+    // New groups get 9-character codes. 8-character codes belong only to
+    // groups created before invite documents existed, so nobody can create a
+    // group that claims an older group's code (see invites below).
     function isValidGroup(data) {
       return data.id is string && data.id.size() <= 128
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
-        && data.inviteCode is string && data.inviteCode.size() == 8
+        && data.inviteCode is string && data.inviteCode.size() == 9
         && data.ownerId is string && data.ownerId == request.auth.uid
         && data.ownerName is string && data.ownerName.size() <= 100
         && data.createdAt is string;
@@ -58,7 +61,8 @@ service cloud.firestore {
     }
 
     function isValidInvite(data, code) {
-      return data.keys().hasOnly(['code', 'groupId', 'groupName', 'ownerName', 'createdAt'])
+      return data.keys().hasOnly(['code', 'groupId', 'groupName', 'ownerName', 'createdAt', 'revoked'])
+        && (!('revoked' in data) || data.revoked is bool)
         && data.code == code
         && data.groupId is string && isValidId(data.groupId)
         && data.groupName is string && data.groupName.size() > 0 && data.groupName.size() <= 100
@@ -67,8 +71,31 @@ service cloud.firestore {
     }
 
     // 4. Access Control Helpers
+    // A deleted group's leftover sub-collections are unreachable: membership
+    // only counts while the group itself exists.
     function isGroupMember(groupId) {
-      return isSignedIn() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+      return isSignedIn()
+        && exists(groupPath(groupId))
+        && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+    }
+
+    function tombstonePath(groupId) {
+      return /databases/$(database)/documents/deletedGroups/$(groupId);
+    }
+
+    function invitePath(code) {
+      return /databases/$(database)/documents/invites/$(code);
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasOnly(['id', 'caseId', 'groupId', 'userId', 'displayName', 'scenarioId', 'score', 'success', 'actionLogs', 'elapsedSeconds', 'completedAt'])
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.scenarioId is string
+        && data.score is number
+        && data.success is bool
+        && data.actionLogs is list && data.actionLogs.size() <= 2000
+        && data.elapsedSeconds is number
+        && data.completedAt is string;
     }
 
     function isGroupOwner(groupId) {
@@ -90,12 +117,14 @@ service cloud.firestore {
                     && isValidInvite(incoming(), code)
                     && getAfter(groupPath(incoming().groupId)).data.ownerId == request.auth.uid
                     && getAfter(groupPath(incoming().groupId)).data.inviteCode == code;
-      // Refresh the denormalised names; an invite can never be re-pointed.
+      // Refresh the denormalised names or mark the invite revoked (link reset,
+      // group deleted). An invite can never be re-pointed or deleted, so a
+      // retired code can't be claimed by anyone else to catch old links.
       allow update: if isSignedIn()
                     && isValidInvite(incoming(), code)
                     && incoming().groupId == existing().groupId
                     && get(groupPath(existing().groupId)).data.ownerId == request.auth.uid;
-      allow delete: if isSignedIn() && get(groupPath(existing().groupId)).data.ownerId == request.auth.uid;
+      allow delete: if false;
     }
 
     // Everything under a user's own document is private to that user: the
@@ -111,6 +140,17 @@ service cloud.firestore {
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
+    // Written in the same batch that deletes a group, so a deleted group's id
+    // can never be re-created by someone else to take over what it left behind.
+    match /deletedGroups/{groupId} {
+      allow create: if isSignedIn()
+                    && incoming().keys().hasOnly(['groupId', 'deletedAt'])
+                    && incoming().groupId == groupId
+                    && get(groupPath(groupId)).data.ownerId == request.auth.uid
+                    && !existsAfter(groupPath(groupId));
+      allow read, update, delete: if false;
+    }
+
     match /groups/{groupId} {
       // Members and the owner only. Invitees read the invite document instead.
       allow get: if isSignedIn() && (existing().ownerId == request.auth.uid || isGroupMember(groupId));
@@ -119,9 +159,24 @@ service cloud.firestore {
       allow create: if isSignedIn()
                     && isValidGroup(incoming())
                     && incoming().id == groupId
-                    && incoming().ownerId == request.auth.uid;
+                    && incoming().ownerId == request.auth.uid
+                    && !exists(tombstonePath(groupId));
 
-      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+      // The owner can reset the invite code (lock out a leaked link): only the
+      // code changes, the new invite is created and the old one stops pointing
+      // here, all in the same batch.
+      allow update: if isSignedIn()
+                    && existing().ownerId == request.auth.uid
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['inviteCode'])
+                    && incoming().inviteCode is string && incoming().inviteCode.size() == 9
+                    && getAfter(invitePath(incoming().inviteCode)).data.groupId == groupId
+                    && (!existsAfter(invitePath(existing().inviteCode))
+                        || getAfter(invitePath(existing().inviteCode)).data.groupId != groupId
+                        || getAfter(invitePath(existing().inviteCode)).data.get('revoked', false) == true);
+
+      allow delete: if isSignedIn()
+                    && existing().ownerId == request.auth.uid
+                    && existsAfter(tombstonePath(groupId));
 
       match /members/{memberId} {
         allow list: if isGroupMember(groupId);
@@ -152,12 +207,16 @@ service cloud.firestore {
         // Each member records their own attempts; the owner reviews everyone's.
         match /attempts/{attemptId} {
           allow read: if isGroupOwner(groupId) || (isGroupMember(groupId) && existing().userId == request.auth.uid);
+          // Filed under your own uid and your own roster name, for a real case.
           allow create: if isGroupMember(groupId)
+                        && isValidAttempt(incoming())
                         && incoming().id == attemptId
                         && incoming().userId == request.auth.uid
                         && incoming().groupId == groupId
                         && incoming().caseId == caseId
+                        && incoming().displayName == get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.displayName
                         && incoming().scenarioId == get(/databases/$(database)/documents/groups/$(groupId)/cases/$(caseId)).data.scenarioId;
+          allow delete: if isGroupOwner(groupId);
         }
       }
 

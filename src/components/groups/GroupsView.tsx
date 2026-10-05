@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Users,
   Plus,
@@ -34,7 +34,10 @@ import {
   buildInviteUrl,
   ensureInvite,
   fetchGroupIfMember,
-  isInviteActive,
+  inviteStatus,
+  resetInviteCode,
+  InviteLookupBlockedError,
+  InviteRevokedError,
   findGroupByInvite,
   joinGroup,
   readInviteFromUrl,
@@ -45,7 +48,17 @@ import { REGIONAL_TECHNIQUES } from '../../data/regional';
 import { useSim } from '../../context/SimulationContext';
 import ScenarioBuilder from './ScenarioBuilder';
 import CaseAttemptsModal from './CaseAttemptsModal';
-import { listGroupScenarios, deleteCustomScenario, customScenarioToRuntime, publishLocalGroupScenarios } from '../../lib/customScenarios';
+import {
+  listGroupScenarios,
+  deleteCustomScenario,
+  customScenarioToRuntime,
+  listUnsharedGroupScenarios,
+  shareLocalGroupScenarios,
+  discardLocalGroupScenarios,
+} from '../../lib/customScenarios';
+import { uploadPendingAttempts } from '../../lib/caseAttempts';
+import { HumanCheckFailedError, verifyHuman } from '../../lib/recaptcha';
+import RecaptchaNotice from '../auth/RecaptchaNotice';
 import { CATEGORY_LABELS, CHANNELS } from '../../data/scenarioMeta';
 
 export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () => void }) {
@@ -64,13 +77,19 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
     if (!user) return;
     // Owned *and* joined groups, so a group entered via an invite link stays
     // reachable instead of vanishing once you leave the detail view.
-    setGroups(await listMyGroups(user.id));
+    // Guests can't read groups (the gate below asks them to sign in).
+    if (!user.guest) setGroups(await listMyGroups(user.id));
     setGroupsLoaded(true);
   }, [user]);
 
   useEffect(() => {
     refreshGroups();
   }, [refreshGroups]);
+
+  // Attempts recorded while they couldn't be uploaded (offline, older rules).
+  useEffect(() => {
+    if (user && !user.guest) void uploadPendingAttempts(user.id);
+  }, [user]);
 
   // A resolved invite (from the link or a typed code). Members and the owner go
   // straight to the group; everyone else is asked for the name they want to
@@ -103,19 +122,22 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
     let cancelled = false;
     (async () => {
       try {
+        await verifyHuman('INVITE_LOOKUP');
         const invite = await findGroupByInvite(code);
         if (cancelled) return;
         if (!invite) {
           setNote({
             tone: 'error',
-            text: `Invite code "${code}" wasn't found. Check the link — or, if the group is older, ask its owner to open their Groups page once to activate it.`,
+            text: `Invite code "${code}": No active group uses this code. It may be mistyped, its link may have been reset, or — for groups made before the latest update — the owner hasn't opened their Groups page since.`,
           });
           clearInviteFromUrl();
           return;
         }
         await openInvite(invite);
       } catch (e) {
-        if (!cancelled) setNote({ tone: 'error', text: (e as Error).message });
+        if (cancelled) return;
+        setNote({ tone: 'error', text: (e as Error).message });
+        if (e instanceof InviteRevokedError) clearInviteFromUrl();
       }
     })();
     return () => {
@@ -127,21 +149,24 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
     async (displayName: string) => {
       if (!user || user.guest || !pendingInvite) return;
       const name = (displayName.trim() || user.displayName).slice(0, 100);
+      const invite = pendingInvite;
       setJoinBusy(true);
       setJoinError(null);
       try {
-        await joinGroup(pendingInvite, name, user.id);
+        await verifyHuman('JOIN_GROUP');
+        await joinGroup(invite, name, user.id);
       } catch (e) {
         setJoinError((e as Error).message);
-        return;
-      } finally {
         setJoinBusy(false);
+        return;
       }
+      // Close the prompt first so it can't be re-submitted while the list loads.
+      setPendingInvite(null);
+      setJoinBusy(false);
       clearInviteFromUrl();
       await refreshGroups();
-      setActiveGroupId(pendingInvite.groupId);
-      setNote({ tone: 'success', text: `Joined "${pendingInvite.groupName}" as ${name}.` });
-      setPendingInvite(null);
+      setActiveGroupId(invite.groupId);
+      setNote({ tone: 'success', text: `Joined "${invite.groupName}" as ${name}.` });
     },
     [user, pendingInvite, refreshGroups]
   );
@@ -337,6 +362,7 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
               setActiveGroupId(null);
               refreshGroups();
             }}
+            onChanged={refreshGroups}
             onOpenSimulator={onOpenSimulator}
           />
         )}
@@ -370,7 +396,12 @@ function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | nu
   async function go() {
     setBusy(true);
     setError(null);
-    const result = await signInWithGoogle();
+    // Popup first (it must open straight from the click); reCAPTCHA in parallel.
+    const human = verifyHuman('LOGIN').then(
+      () => null,
+      (e: Error) => e
+    );
+    const result = await signInWithGoogle(human);
     setBusy(false);
     if (!result.ok) setError(result.error ?? 'Sign-in failed');
   }
@@ -411,6 +442,7 @@ function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | nu
       <p className="mt-4 text-xs text-slate-500">
         You can keep exploring scenarios and the library as a guest — only the Group section needs Google.
       </p>
+      <RecaptchaNotice className="mt-3" />
     </div>
   );
 }
@@ -466,20 +498,25 @@ function CreateGroupModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const inFlight = useRef(false);
+
   async function submit() {
-    if (!user) return;
+    if (!user || inFlight.current) return;
     if (!name.trim()) {
       setError('Group needs a name.');
       return;
     }
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
+      await verifyHuman('CREATE_GROUP');
       const g = await createGroup(user.id, user.displayName, name.trim());
       onCreated(g);
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -503,7 +540,8 @@ function CreateGroupModal({
         className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
       />
       {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
-      <div className="mt-5 flex justify-end gap-2">
+      <RecaptchaNotice className="mt-3" />
+      <div className="mt-4 flex justify-end gap-2">
         <button
           onClick={onClose}
           className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium"
@@ -544,14 +582,19 @@ function JoinByCodeModal({
     setBusy(true);
     setError(null);
     try {
+      await verifyHuman('INVITE_LOOKUP');
       const invite = await findGroupByInvite(c);
       if (!invite) {
-        setError(`No group found for code "${c}". Codes are 8 letters and numbers — check for typos.`);
+        setError(`Code "${c}": No active group uses this code. It may be mistyped, its link may have been reset, or — for groups made before the latest update — the owner hasn't opened their Groups page since.`);
         return;
       }
       onResolved(invite);
     } catch (e) {
-      setError((e as Error).message);
+      setError(
+        e instanceof InviteLookupBlockedError || e instanceof InviteRevokedError || e instanceof HumanCheckFailedError
+          ? e.message
+          : `Couldn't check that code — ${(e as Error).message}`
+      );
     } finally {
       setBusy(false);
     }
@@ -576,10 +619,11 @@ function JoinByCodeModal({
         value={code}
         onChange={(e) => setCode(e.target.value.toUpperCase())}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
-        placeholder="e.g. 7F3A9C2D"
+        placeholder="e.g. 7F3A9C2DK"
         className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 font-mono tracking-widest uppercase focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
       />
       {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+      <RecaptchaNotice className="mt-3" />
       <div className="mt-5 flex justify-end gap-2">
         <button
           onClick={onClose}
@@ -606,12 +650,14 @@ function GroupDetail({
   isOwner,
   onBack,
   onDeleted,
+  onChanged,
   onOpenSimulator,
 }: {
   group: Group;
   isOwner: boolean;
   onBack: () => void;
   onDeleted: () => void;
+  onChanged: () => void;
   onOpenSimulator: () => void;
 }) {
   const { user } = useAuth();
@@ -636,15 +682,22 @@ function GroupDetail({
     refresh();
   }, [refresh]);
 
-  // Owner housekeeping: make sure the invite link works for everyone, and
-  // publish scenarios that older rules only let this browser keep.
+  // Owner housekeeping: make sure the invite link works for everyone, and find
+  // scenarios that only this browser has (saved while sharing failed). They
+  // aren't uploaded automatically — one could have been deleted elsewhere.
+  const [unshared, setUnshared] = useState<CustomScenario[]>([]);
+  const [sharing, setSharing] = useState(false);
   useEffect(() => {
     if (!isOwner) return;
     void ensureInvite(group);
-    publishLocalGroupScenarios(group.id).then((n) => {
-      if (n > 0) refresh();
+    let cancelled = false;
+    listUnsharedGroupScenarios(group.id).then((list) => {
+      if (!cancelled) setUnshared(list);
     });
-  }, [isOwner, group, refresh]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner, group]);
 
   return (
     <>
@@ -760,6 +813,41 @@ function GroupDetail({
           )
         }
       >
+        {isOwner && unshared.length > 0 && (
+          <div className="mb-3 rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-100" role="status">
+            <div className="font-semibold">
+              {unshared.length} {unshared.length === 1 ? 'scenario is' : 'scenarios are'} only on this device — members can't see{' '}
+              {unshared.length === 1 ? 'it' : 'them'}.
+            </div>
+            <p className="mt-1 text-amber-200/80">{unshared.map((u) => u.name || 'Untitled').join(', ')}</p>
+            <div className="mt-2 flex gap-3">
+              <button
+                disabled={sharing}
+                onClick={async () => {
+                  setSharing(true);
+                  await shareLocalGroupScenarios(group.id, unshared.map((u) => u.id));
+                  setUnshared(await listUnsharedGroupScenarios(group.id));
+                  setSharing(false);
+                  refresh();
+                }}
+                className="font-semibold text-emerald-300 hover:text-emerald-200 disabled:opacity-50"
+              >
+                {sharing ? 'Sharing…' : 'Share with the group'}
+              </button>
+              <button
+                disabled={sharing}
+                onClick={() => {
+                  if (!confirm('Remove these scenarios from this device? They are not on the server.')) return;
+                  discardLocalGroupScenarios(group.id, unshared.map((u) => u.id));
+                  setUnshared([]);
+                }}
+                className="font-semibold text-slate-300 hover:text-white disabled:opacity-50"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
         {customScenarios.length === 0 ? (
           <p className="text-sm text-slate-400">
             {isOwner
@@ -860,7 +948,7 @@ function GroupDetail({
         )}
       </Card>
 
-      {showInvite && <InviteModal group={group} isOwner={isOwner} onClose={() => setShowInvite(false)} />}
+      {showInvite && <InviteModal group={group} isOwner={isOwner} onChanged={onChanged} onClose={() => setShowInvite(false)} />}
       {showAddCase && (
         <AddCaseModal
           groupId={group.id}
@@ -926,11 +1014,40 @@ function Card({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function InviteModal({ group, isOwner, onClose }: { group: Group; isOwner: boolean; onClose: () => void }) {
+function InviteModal({
+  group: initialGroup,
+  isOwner,
+  onChanged,
+  onClose,
+}: {
+  group: Group;
+  isOwner: boolean;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  const [group, setGroup] = useState(initialGroup);
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
-  const [active, setActive] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<'active' | 'inactive' | 'taken' | 'unknown' | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const url = buildInviteUrl(group.inviteCode);
+
+  async function reset() {
+    if (!confirm('Reset the invite link? The current link and code stop working immediately. People already in the group stay in it.')) return;
+    setResetting(true);
+    setResetError(null);
+    try {
+      const next = await resetInviteCode(group);
+      setGroup(next);
+      setStatus('active');
+      onChanged();
+    } catch (e) {
+      setResetError((e as Error).message);
+    } finally {
+      setResetting(false);
+    }
+  }
 
   // Is the link usable by other people yet? (It isn't until the invite
   // document exists, which needs the current Firestore rules.)
@@ -938,8 +1055,8 @@ function InviteModal({ group, isOwner, onClose }: { group: Group; isOwner: boole
     let cancelled = false;
     (async () => {
       if (isOwner) await ensureInvite(group);
-      const ok = await isInviteActive(group.inviteCode);
-      if (!cancelled) setActive(ok);
+      const s = await inviteStatus(group);
+      if (!cancelled) setStatus(s);
     })();
     return () => {
       cancelled = true;
@@ -963,7 +1080,17 @@ function InviteModal({ group, isOwner, onClose }: { group: Group; isOwner: boole
         </button>
       </div>
 
-      {active === false && (
+      {status === 'taken' && (
+        <div role="alert" className="mt-3 rounded-lg border border-red-400/40 bg-red-500/10 p-3 text-xs text-red-100">
+          <div className="font-semibold">This code now belongs to a different group.</div>
+          <p className="mt-1 text-red-200/80">
+            {isOwner
+              ? 'People using this link would land in the wrong group. Use "Reset invite link" below to get a new one.'
+              : 'Ask the group owner to reset the invite link.'}
+          </p>
+        </div>
+      )}
+      {status === 'inactive' && (
         <div role="alert" className="mt-3 rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-100">
           <div className="font-semibold">This link doesn't work for other people yet.</div>
           <p className="mt-1 text-amber-200/80">
@@ -1018,6 +1145,24 @@ function InviteModal({ group, isOwner, onClose }: { group: Group; isOwner: boole
           </button>
         </div>
       </div>
+
+      {isOwner && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-slate-400">Link shared somewhere it shouldn't be?</span>
+          <button
+            onClick={reset}
+            disabled={resetting}
+            className="font-semibold text-red-300 hover:text-red-200 disabled:opacity-50"
+          >
+            {resetting ? 'Resetting…' : 'Reset invite link'}
+          </button>
+          {resetError && (
+            <div role="alert" className="w-full text-red-300">
+              {resetError}
+            </div>
+          )}
+        </div>
+      )}
     </ModalShell>
   );
 }
@@ -1076,6 +1221,7 @@ function JoinPromptModal({
           {error}
         </div>
       )}
+      <RecaptchaNotice className="mt-3" />
 
       <div className="mt-5 flex gap-2 justify-end">
         <button
@@ -1152,6 +1298,7 @@ function AddCaseModal({
         <input
           type="text"
           value={title}
+          maxLength={200}
           onChange={(e) => setTitle(e.target.value)}
           placeholder='e.g. "Hip arthroplasty under spinal"'
           className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15"
@@ -1223,6 +1370,7 @@ function AddCaseModal({
       <Field label="Notes (optional)">
         <textarea
           value={notes}
+          maxLength={5000}
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
           placeholder="Any extra context for the trainee — patient factors, learning objectives…"

@@ -12,6 +12,19 @@
     <meta name="twitter:image" content="https://or-sim.onrender.com/your-custom-image.png">
     <meta property="og:title" content="MedSick — Anesthesia OR Simulator">
     <meta property="og:description" content="Interactive anesthesia operating room simulator for medical training">
+    <!-- reCAPTCHA Enterprise (score-based). Loaded before the app on purpose:
+         Firebase App Check reuses it, and src/lib/recaptcha.ts expects it.
+         Keep the key in sync with RECAPTCHA_SITE_KEY there. -->
+    <script>
+      // Note when a reCAPTCHA script fails to load: enterprise.js here, or the
+      // script it adds from gstatic.com. Load errors don't bubble, but they do
+      // pass window in the capture phase.
+      addEventListener('error', function (e) {
+        var src = (e.target && e.target.src) || '';
+        if (src.indexOf('/recaptcha/') !== -1) window.__recaptchaFailed = true;
+      }, true);
+    </script>
+    <script src="https://www.google.com/recaptcha/enterprise.js?render=6Lc7Y98tAAAAAFNEj1NizuEczVh2K4197Lt0awcm"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { 
+  beforeAuthStateChanged,
   onAuthStateChanged, 
   signInWithPopup, 
   signOut as firebaseSignOut, 
@@ -19,7 +20,13 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  /**
+   * `check` runs alongside the popup (which has to open straight from the
+   * click). If it resolves to an error, the Google account is never signed in
+   * (in this tab or any other) and whoever was signed in before (e.g. a guest)
+   * stays.
+   */
+  signInWithGoogle: (check?: Promise<Error | null>) => Promise<{ ok: boolean; error?: string }>;
   signInAsGuest: (displayName: string) => void;
   signOut: () => Promise<void>;
 }
@@ -27,6 +34,9 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const GUEST_KEY = 'monica_guest_user';
+// A check that hasn't answered by then lets the sign-in through, like any
+// other reCAPTCHA infrastructure problem.
+const CHECK_TIMEOUT_MS = 20_000;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -63,7 +73,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (check?: Promise<Error | null>) => {
+    const outcome: { refused: Error | null } = { refused: null };
+    // Runs after the popup and before Firebase saves the new user, so a refused
+    // sign-in leaves no session behind.
+    const unsubscribe = check
+      ? beforeAuthStateChanged(auth, async (next) => {
+          if (!next) return;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const timeout = new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), CHECK_TIMEOUT_MS);
+          });
+          outcome.refused = await Promise.race([check, timeout]);
+          clearTimeout(timer);
+          if (outcome.refused) throw outcome.refused;
+        })
+      : undefined;
     try {
       const result = await signInWithPopup(auth, googleProvider);
       if (result.user) {
@@ -71,8 +96,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: false, error: 'No user returned from Google sign-in' };
     } catch (e) {
+      if (outcome.refused) return { ok: false, error: outcome.refused.message };
       console.error('Login error:', e);
       return { ok: false, error: (e as Error).message };
+    } finally {
+      unsubscribe?.();
     }
   }, []);
 
