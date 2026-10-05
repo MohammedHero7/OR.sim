@@ -37,7 +37,7 @@ if (typeof window !== 'undefined' && import.meta.env.VITE_APPCHECK !== 'off') {
   // The index.html tag has already run by now (it comes before this module).
   // If it was blocked, App Check would wait for reCAPTCHA forever, and every
   // Firestore request would wait with it, so go without App Check instead.
-  if (!debugToken && !window.grecaptcha?.enterprise) {
+  if (!debugToken && (window.__recaptchaFailed || !window.grecaptcha?.enterprise)) {
     console.warn('reCAPTCHA did not load; App Check is off for this visit.');
   } else {
     try {

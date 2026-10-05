@@ -145,9 +145,9 @@ The site uses a score-based (invisible) reCAPTCHA Enterprise key,
    | `RECAPTCHA_PROJECT_ID` | the Google Cloud project ID that owns the key |
    | `RECAPTCHA_API_KEY` | the API key from step 2 |
    | `RECAPTCHA_MIN_SCORE` | optional, `0`–`1`, default `0.5` |
-   | `RECAPTCHA_DAILY_BUDGET` | optional, most assessments per UTC day, default `250` |
+   | `RECAPTCHA_DAILY_BUDGET` | optional, most assessments per UTC day, default `250` (see below) |
    | `RECAPTCHA_FAIL_CLOSED` | optional, `true` to refuse protected actions when no assessment can be made |
-   | `TRUST_PROXY_HOPS` | optional, proxies in front of the server, default `3` (Render) |
+   | `TRUST_PROXY_HOPS` | optional, proxies in front of the server; default `3` on Render, `0` elsewhere |
 
    Until the first two are set, the server skips assessments, logs that once,
    and lets everything through.
@@ -158,33 +158,45 @@ The site uses a score-based (invisible) reCAPTCHA Enterprise key,
 
 ### Failure behaviour
 
-Only Google's verdict refuses an action: a token it judges invalid, made for
-another action, or low-scoring. Anything else lets the action through rather
-than lock people out:
+Google's verdict refuses an action: a token it judges invalid, made for
+another action, or low-scoring. So does retrying: an address Google refused in
+the last minute stays refused while it's over the rate limit. Anything else
+lets the action through rather than lock people out:
 
-- the script is blocked by an extension or network (protected actions then
-  wait at most 8 seconds once, and about none after that);
-- the server is unreachable (`npm run dev` without `server.ts`) or not
-  configured;
+- the script is blocked, or the part it loads from gstatic.com fails (actions
+  carry on at once once the browser reports the failure; a load that just
+  hangs costs 8 seconds the first time and about none after that);
+- the server is unreachable (`npm run dev` without `server.ts`), slow (10
+  seconds), or not configured;
 - Google doesn't answer;
-- a network address has asked for more than 10 assessments in a minute (a
-  class on one hospital Wi-Fi shares an address);
-- the day's `RECAPTCHA_DAILY_BUDGET` is used up.
+- an address has used its 10 assessments a minute or 30 a day (a class on one
+  hospital Wi-Fi shares an address);
+- the server's daily budget is used up.
 
-With `RECAPTCHA_FAIL_CLOSED=true` those cases refuse the action instead, with a
-message saying it's not a verdict on the person.
+With `RECAPTCHA_FAIL_CLOSED=true` the first four refuse the action instead.
+The message says it isn't a verdict on the person. The budget never refuses
+everyone, since any client could use it up.
 
-The limits are there because anyone can send tokens to the endpoint, and every
-assessment counts. Google gives 10,000 free assessments a month, and App Check
-creates assessments of its own each time a visitor's App Check token is
-refreshed (about hourly). The default budget of 250 a day leaves room for that.
-Before turning on App Check enforcement, enable billing on the Google Cloud
-project. Without it, running out of free assessments shuts out every visitor
-until the month ends. Then set a budget alert.
+### Cost and quota
+
+Anyone can send tokens to the endpoint, and every assessment counts. Google
+gives 10,000 free assessments a month. App Check also creates assessments,
+each time a visitor's App Check token is refreshed (about hourly).
+
+`RECAPTCHA_DAILY_BUDGET` is only a soft cap. It is counted in the server's
+memory, so it starts again when the server restarts. On Render's free plan
+that happens after every idle spin-down and every deploy. The real limits
+belong in Google Cloud:
+
+- Set a billing budget alert on the project.
+- If you want a hard ceiling, lower the reCAPTCHA Enterprise API's request
+  quota in Google Cloud console → IAM & Admin → Quotas.
+- Enable billing before turning on App Check enforcement. Without it, running
+  out of free assessments shuts out every visitor until the month ends.
 
 If App Check is on but reCAPTCHA never finishes loading, App Check gives up
 after 8 seconds and requests go without a token. That changes nothing until
-enforcement is on; after that, those visitors can't use groups.
+enforcement is on. After that, those visitors can't use groups.
 
 ### Local development
 

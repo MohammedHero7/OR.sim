@@ -8,11 +8,14 @@
 //   RECAPTCHA_API_KEY     API key restricted to the reCAPTCHA Enterprise API
 //   RECAPTCHA_SITE_KEY    optional, defaults to the site key the app ships
 //   RECAPTCHA_MIN_SCORE   optional, 0–1, default 0.5
-//   RECAPTCHA_DAILY_BUDGET optional, most assessments to create per UTC day,
-//                         default 250 (keeps a month under the free 10,000,
-//                         which App Check's own assessments also draw on)
-//   RECAPTCHA_FAIL_CLOSED optional, "true" to reject when Google can't be asked
-//                         (not configured, unreachable, over budget, rate limited)
+//   RECAPTCHA_DAILY_BUDGET optional, most assessments this server process makes
+//                         per UTC day, default 250. A soft cap: it starts again
+//                         whenever the server restarts (on Render's free plan,
+//                         after every idle spin-down). Above it, actions go
+//                         through unassessed. The hard cap belongs in Google
+//                         Cloud (README).
+//   RECAPTCHA_FAIL_CLOSED optional, "true" to refuse when no assessment can be
+//                         made (not configured, Google unreachable, rate limited)
 // Without PROJECT_ID + API_KEY every request is allowed (and logged once), so
 // the app keeps working until it's configured.
 
@@ -26,7 +29,7 @@ const API_BASE = process.env.RECAPTCHA_API_BASE || "https://recaptchaenterprise.
 // post junk tokens here, so cap what one client and everyone together can spend.
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 10;
-const hits = new Map<string, number[]>();
+const MAX_PER_DAY = 30;
 
 /** IPv6 clients usually get a whole /64, so count them per prefix. */
 export function clientKey(ip: string): string {
@@ -42,18 +45,53 @@ export function clientKey(ip: string): string {
     .join(":") + "::/64";
 }
 
-function rateLimited(ip: string): boolean {
+interface Client {
+  recent: number[];
+  day: string;
+  today: number;
+  lastRefused: number;
+}
+const clients = new Map<string, Client>();
+
+const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
+
+/**
+ * Whether `key` may have another assessment. Over the limit, a client that
+ * Google refused in the last minute stays refused, so retrying can't get a
+ * bot through; anyone else is let through unassessed (a class on one
+ * hospital Wi-Fi shares an address).
+ */
+function admit(key: string): "allowed" | "limited" | "limited-after-refusal" {
   const now = Date.now();
-  const key = clientKey(ip);
-  const recent = (hits.get(key) || []).filter((t) => now - t < WINDOW_MS);
-  // Refused requests don't count, so retries can't keep a client locked out.
-  const limited = recent.length >= MAX_PER_WINDOW;
-  if (!limited) recent.push(now);
-  hits.set(key, recent);
-  if (hits.size > 10_000) {
-    for (const [k, times] of hits) if (!times.some((t) => now - t < WINDOW_MS)) hits.delete(k);
+  const day = utcDay(now);
+  let c = clients.get(key);
+  if (!c) {
+    c = { recent: [], day, today: 0, lastRefused: 0 };
+    clients.set(key, c);
   }
-  return limited;
+  if (c.day !== day) {
+    c.day = day;
+    c.today = 0;
+  }
+  c.recent = c.recent.filter((t) => now - t < WINDOW_MS);
+  if (c.recent.length >= MAX_PER_WINDOW || c.today >= MAX_PER_DAY) {
+    return now - c.lastRefused < WINDOW_MS ? "limited-after-refusal" : "limited";
+  }
+  c.recent.push(now);
+  c.today++;
+  if (clients.size > 10_000) {
+    for (const [k, other] of clients) {
+      if (other.day !== day || (!other.recent.some((t) => now - t < WINDOW_MS) && now - other.lastRefused >= WINDOW_MS)) {
+        clients.delete(k);
+      }
+    }
+  }
+  return "allowed";
+}
+
+function noteRefused(key: string): void {
+  const c = clients.get(key);
+  if (c) c.lastRefused = Date.now();
 }
 
 let budgetDay = "";
@@ -64,14 +102,14 @@ let warnedBudgetDay = "";
 function takeFromBudget(): boolean {
   const parsed = Number(process.env.RECAPTCHA_DAILY_BUDGET);
   const budget = process.env.RECAPTCHA_DAILY_BUDGET && Number.isFinite(parsed) ? parsed : 250;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = utcDay(Date.now());
   if (today !== budgetDay) {
     budgetDay = today;
     spentToday = 0;
   }
   if (spentToday >= budget) {
     if (warnedBudgetDay !== today) {
-      console.warn(`reCAPTCHA: daily budget of ${budget} assessments used up — skipping assessments until tomorrow (UTC).`);
+      console.warn(`reCAPTCHA: daily budget of ${budget} assessments used up — letting actions through unassessed until tomorrow (UTC).`);
       warnedBudgetDay = today;
     }
     return false;
@@ -121,8 +159,12 @@ export async function assess(token: string, action: string, meta: { ip?: string;
     return { ok: !failClosed, reason: "not-configured" };
   }
   // Limits only matter once assessments cost something.
-  if (rateLimited(meta.ip || "unknown")) return { ok: !failClosed, reason: "rate-limited" };
-  if (!takeFromBudget()) return { ok: !failClosed, reason: "over-budget" };
+  const key = clientKey(meta.ip || "unknown");
+  const admission = admit(key);
+  if (admission === "limited-after-refusal") return { ok: false, reason: "rate-limited" };
+  if (admission === "limited") return { ok: !failClosed, reason: "rate-limited" };
+  // Never refuse everyone because the budget ran out: any client can use it up.
+  if (!takeFromBudget()) return { ok: true, reason: "over-budget" };
   const parsed = Number(process.env.RECAPTCHA_MIN_SCORE);
   const minScore = process.env.RECAPTCHA_MIN_SCORE && Number.isFinite(parsed) ? parsed : 0.5;
 
@@ -153,6 +195,7 @@ export async function assess(token: string, action: string, meta: { ip?: string;
     const assessment = (await res.json()) as Assessment;
     const verdict = judge(assessment, action, minScore);
     if (!verdict.ok) {
+      noteRefused(key);
       console.info(
         `reCAPTCHA: rejected ${action} (${verdict.reason}; score=${assessment.riskAnalysis?.score}, ` +
           `invalidReason=${assessment.tokenProperties?.invalidReason}, hostname=${assessment.tokenProperties?.hostname})`

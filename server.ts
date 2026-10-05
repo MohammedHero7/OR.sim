@@ -136,10 +136,13 @@ async function startServer() {
 
   // Express middleware
   app.use(express.json());
-  // Proxies in front of the app (Render: 3, Cloudflare plus two of its own), so
-  // req.ip is the visitor rather than a proxy. TRUST_PROXY_HOPS overrides it.
-  const proxyHops = Number(process.env.TRUST_PROXY_HOPS);
-  app.set("trust proxy", Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 3);
+  // Proxies in front of the app, so req.ip is the visitor rather than a proxy:
+  // 3 on Render (Cloudflare plus two of its own), none elsewhere unless
+  // TRUST_PROXY_HOPS says so. Trusting more hops than exist lets clients
+  // choose their own address.
+  const hopsSetting = process.env.TRUST_PROXY_HOPS?.trim();
+  const proxyHops = hopsSetting ? Number(hopsSetting) : process.env.RENDER ? 3 : 0;
+  app.set("trust proxy", Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 0);
 
   // reCAPTCHA Enterprise assessments for protected actions
   registerRecaptchaRoutes(app);

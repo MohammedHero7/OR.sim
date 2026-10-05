@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { 
+  beforeAuthStateChanged,
   onAuthStateChanged, 
   signInWithPopup, 
   signOut as firebaseSignOut, 
@@ -21,8 +22,9 @@ interface AuthContextValue {
   loading: boolean;
   /**
    * `check` runs alongside the popup (which has to open straight from the
-   * click). If it resolves to an error, the Google session is dropped before
-   * anyone sees it and whoever was signed in before (e.g. a guest) stays.
+   * click). If it resolves to an error, the Google account is never signed in
+   * (in this tab or any other) and whoever was signed in before (e.g. a guest)
+   * stays.
    */
   signInWithGoogle: (check?: Promise<Error | null>) => Promise<{ ok: boolean; error?: string }>;
   signInAsGuest: (displayName: string) => void;
@@ -32,12 +34,13 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const GUEST_KEY = 'monica_guest_user';
+// A check that hasn't answered by then lets the sign-in through, like any
+// other reCAPTCHA infrastructure problem.
+const CHECK_TIMEOUT_MS = 20_000;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
-  // Set while a sign-in waits on its check; the auth listener leaves `user` alone meanwhile.
-  const pendingCheck = useRef(false);
 
   useEffect(() => {
     // Try to restore a guest session immediately
@@ -59,10 +62,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
-        if (!pendingCheck.current) {
-          setUser(toAuthUser(firebaseUser));
-          localStorage.removeItem(GUEST_KEY);
-        }
+        setUser(toAuthUser(firebaseUser));
+        localStorage.removeItem(GUEST_KEY);
       } else if (!localStorage.getItem(GUEST_KEY)) {
         setUser(null);
       }
@@ -73,28 +74,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInWithGoogle = useCallback(async (check?: Promise<Error | null>) => {
-    pendingCheck.current = !!check;
+    const outcome: { refused: Error | null } = { refused: null };
+    // Runs after the popup and before Firebase saves the new user, so a refused
+    // sign-in leaves no session behind.
+    const unsubscribe = check
+      ? beforeAuthStateChanged(auth, async (next) => {
+          if (!next) return;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const timeout = new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), CHECK_TIMEOUT_MS);
+          });
+          outcome.refused = await Promise.race([check, timeout]);
+          clearTimeout(timer);
+          if (outcome.refused) throw outcome.refused;
+        })
+      : undefined;
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      if (!result.user) {
-        return { ok: false, error: 'No user returned from Google sign-in' };
+      if (result.user) {
+        return { ok: true };
       }
-      if (check) {
-        const failure = await check;
-        if (failure) {
-          // Not the context's signOut: that would also end a guest session.
-          await firebaseSignOut(auth).catch((e) => console.error('Sign out error:', e));
-          return { ok: false, error: failure.message };
-        }
-        setUser(toAuthUser(result.user));
-        localStorage.removeItem(GUEST_KEY);
-      }
-      return { ok: true };
+      return { ok: false, error: 'No user returned from Google sign-in' };
     } catch (e) {
+      if (outcome.refused) return { ok: false, error: outcome.refused.message };
       console.error('Login error:', e);
       return { ok: false, error: (e as Error).message };
     } finally {
-      pendingCheck.current = false;
+      unsubscribe?.();
     }
   }, []);
 

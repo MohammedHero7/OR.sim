@@ -16,7 +16,7 @@ interface Enterprise {
 declare global {
   interface Window {
     grecaptcha?: { enterprise?: Enterprise };
-    /** Set by the index.html tag's onerror when the script can't load. */
+    /** Set (index.html) when a reCAPTCHA script, either stage, fails to load. */
     __recaptchaFailed?: boolean;
   }
 }
@@ -36,42 +36,53 @@ const SCRIPT_SRC = `https://www.google.com/recaptcha/enterprise.js?render=${RECA
 let ready: Promise<Enterprise | null> | null = null;
 let failedBefore = false;
 
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
- * The loaded API, or null if it can't be loaded (blocked, offline). Waits up
- * to 8s the first time; once that has failed, later calls only give a late
- * load a moment, so a blocked script doesn't stall every action.
+ * The loaded API, or null if it can't be loaded. Resolves null at once when a
+ * reCAPTCHA script has failed to load, else after 8s without ready() the
+ * first time and 300ms after that, so a broken load doesn't stall every action.
  */
 export function loadEnterprise(): Promise<Enterprise | null> {
   if (ready) return ready;
-  if (window.__recaptchaFailed && !window.grecaptcha?.enterprise) return Promise.resolve(null);
+  if (window.__recaptchaFailed) return Promise.resolve(null);
   const timeoutMs = failedBefore ? 300 : 8000;
   ready = new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs);
-    const whenReady = () => {
-      const api = window.grecaptcha?.enterprise;
-      if (!api) return false;
-      api.ready(() => {
-        clearTimeout(timer);
-        resolve(api);
-      });
-      return true;
+    let queued = false;
+    const finish = (api: Enterprise | null) => {
+      clearTimeout(timer);
+      clearInterval(watch);
+      resolve(api);
     };
-    if (whenReady()) return;
+    const check = () => {
+      // ready() only queues until the second-stage script runs, so keep
+      // watching for a load failure after queuing.
+      if (window.__recaptchaFailed) return finish(null);
+      const api = window.grecaptcha?.enterprise;
+      if (api && !queued) {
+        queued = true;
+        api.ready(() => finish(api));
+      }
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    const watch = setInterval(check, 100);
     // Pages without the index.html tag (tests, embeds): load it here.
-    if (!document.querySelector('script[src*="recaptcha/enterprise.js"]')) {
+    if (!window.grecaptcha?.enterprise && !document.querySelector('script[src*="recaptcha/enterprise.js"]')) {
       const s = document.createElement('script');
       s.src = SCRIPT_SRC;
       s.async = true;
       s.onerror = () => {
         window.__recaptchaFailed = true;
-        resolve(null);
       };
       document.head.appendChild(s);
     }
-    const poll = setInterval(() => {
-      if (whenReady()) clearInterval(poll);
-    }, 100);
-    setTimeout(() => clearInterval(poll), timeoutMs);
+    check();
   });
   // A failed load shouldn't stick for the whole session.
   ready.then((api) => {
@@ -88,7 +99,7 @@ export async function getRecaptchaToken(action: RecaptchaAction): Promise<string
   const api = await loadEnterprise();
   if (!api) return null;
   try {
-    return await api.execute(RECAPTCHA_SITE_KEY, { action });
+    return await withTimeout(api.execute(RECAPTCHA_SITE_KEY, { action }), 8000, null);
   } catch (error) {
     console.warn('reCAPTCHA execute failed', error);
     return null;
@@ -97,33 +108,41 @@ export async function getRecaptchaToken(action: RecaptchaAction): Promise<string
 
 /**
  * Ask the backend to assess `action`. Resolves when the request may proceed;
- * throws HumanCheckFailedError when the backend judges it automated.
+ * throws HumanCheckFailedError when the backend refuses it.
  *
- * Infrastructure problems (script blocked, backend unreachable or not set up)
- * let the action through: this check is a speed bump in the UI, while the
- * real gate for the database is Firebase App Check (see README).
+ * Infrastructure problems (script blocked, backend unreachable, slow or not
+ * set up) let the action through: this check is a speed bump in the UI, while
+ * the real gate for the database is Firebase App Check (see README).
  */
 export async function verifyHuman(action: RecaptchaAction): Promise<void> {
   const token = await getRecaptchaToken(action);
   if (!token) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
   let verdict: { ok?: boolean; reason?: string } | null = null;
   try {
     const res = await fetch('/api/recaptcha/assess', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, action }),
+      signal: controller.signal,
     });
     if (!res.ok) return;
     verdict = await res.json();
   } catch {
-    return; // backend unreachable (e.g. `npm run dev` without server.ts)
+    return; // backend unreachable or too slow (e.g. `npm run dev` without server.ts)
+  } finally {
+    clearTimeout(timer);
   }
   if (verdict?.ok !== false) return;
-  // Only a server set to fail closed refuses for these; they aren't a verdict on the person.
   if (verdict.reason === 'rate-limited') {
     throw new HumanCheckFailedError('Too many attempts from your network just now. Wait a minute and try again.');
   }
-  if (verdict.reason === 'not-configured' || verdict.reason === 'unavailable' || verdict.reason === 'over-budget') {
+  // Only a server set to fail closed refuses for these; they aren't a verdict on the person.
+  if (verdict.reason === 'not-configured') {
+    throw new HumanCheckFailedError("This site's security check isn't set up yet, so this is blocked. Please tell the site owner.");
+  }
+  if (verdict.reason === 'unavailable') {
     throw new HumanCheckFailedError("The security check isn't available right now. Please try again in a few minutes.");
   }
   throw new HumanCheckFailedError();
