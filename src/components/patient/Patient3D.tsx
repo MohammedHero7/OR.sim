@@ -39,7 +39,8 @@
  *   • Shape Keys + Skinning: on, Cameras: on, Include → Visible Objects
  * Save as public/patient/<ID>.glb, where <ID> follows the patient naming in
  * patientModels.ts — PT_AM_1 (adult male), PT_AF_1 (adult female), PT_C_1
- * (child). A scenario picks its model with patientInfo.modelId; without one,
+ * (child), PT_AM_0 etc. for test models. Add ?patient=PT_AM_0 to the address
+ * to try one. A scenario picks its model with patientInfo.modelId; without one,
  * under-18s get PT_C_1 and everyone else PT_AM_1. Missing files fall back to
  * PT_AM_1, then the legacy public/patient/Patient.glb, then the GitHub-release
  * copy below.
@@ -55,7 +56,7 @@ import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 import { clinicalSkinFromPatient, type ClinicalSkinOptions } from './clinicalSkin';
 import { useClinicalSkin } from './useClinicalSkin';
-import { patientModelCandidates, resolvePatientId } from './patientModels';
+import { LEGACY_MODEL_URL, patientModelCandidates, resolvePatientId, testPatientOverride } from './patientModels';
 
 // Local models (public/patient/*.glb) are preferred; the GitHub release is
 // only a fallback so the sim still works before the assets have been copied in.
@@ -70,9 +71,12 @@ const CLIP_PATTERNS = {
   mouthOpenDown: /mouth.*open.*down|down.*mouth/i,
 };
 
-// The MakeHuman body texture is pale; this multiplier (the old healthy skin
-// colour) keeps the familiar look. Other models usually want no tint.
-const SKIN_OPTIONS: ClinicalSkinOptions = { baseTint: '#e8c4b0' };
+// The legacy MakeHuman body texture is pale; this multiplier (the old healthy
+// skin colour) keeps its familiar look. PT_ models carry their own skin colour.
+const LEGACY_SKIN_OPTIONS: ClinicalSkinOptions = { baseTint: '#e8c4b0' };
+const SKIN_OPTIONS: ClinicalSkinOptions = {};
+const isLegacyModel = (url: string) => url === LEGACY_MODEL_URL || url === FALLBACK_MODEL_URL;
+const PT_ENV_INTENSITY = 0.35;
 
 // ─── 3D mesh + animation driver ─────────────────────────────────────────────
 function PatientMesh({
@@ -108,7 +112,7 @@ function PatientMesh({
   }, [actions, names.join('|')]);
 
   // Region-aware skin signs driven by the physiology engine.
-  useClinicalSkin(gltf.scene, clinicalSkinFromPatient(state), SKIN_OPTIONS);
+  useClinicalSkin(gltf.scene, clinicalSkinFromPatient(state), isLegacyModel(modelUrl) ? LEGACY_SKIN_OPTIONS : SKIN_OPTIONS);
 
   // Remember scene rest position for tremor.
   const restPos = useRef({ x: gltf.scene.position.x, y: gltf.scene.position.y });
@@ -184,6 +188,16 @@ function PatientMesh({
     }
   });
 
+  // PT_ models have physically based materials; the studio environment that
+  // suits the legacy model washes them out, so they take less of it.
+  useEffect(() => {
+    if (isLegacyModel(modelUrl)) return;
+    gltf.scene.traverse((obj: any) => {
+      const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+      for (const m of mats) if ('envMapIntensity' in m) m.envMapIntensity = PT_ENV_INTENSITY;
+    });
+  }, [gltf, modelUrl]);
+
   // Use the camera baked into the .glb. Clamp near plane to stop the teeth /
   // skull / eyes z-fighting through the skin.
   useEffect(() => {
@@ -220,7 +234,8 @@ function useOneShotOnRise(action: AnimationAction | null, active: boolean, repla
 // ─── Top-level component ────────────────────────────────────────────────────
 export default function Patient3D({ className, patientId }: { className?: string; patientId?: string }) {
   const { patientState: s, elapsedSeconds, selectedScenario } = useSim();
-  const id = patientId ?? resolvePatientId(selectedScenario?.patientInfo);
+  const testId = useMemo(() => testPatientOverride(), []);
+  const id = patientId ?? testId ?? resolvePatientId(selectedScenario?.patientInfo);
   const [modelUrl, setModelUrl] = useState<string | null>(null);
 
   // Use the first local model the app actually ships. Dev servers answer

@@ -3,7 +3,7 @@
  *   PT_<group>_<number>     group: AM = adult male, AF = adult female,
  *                                  C  = child (no sex in the code)
  *
- *   PT_AM_1, PT_AM_2, PT_AF_1, PT_C_1 …
+ *   PT_AM_1, PT_AM_2, PT_AF_1, PT_C_1 …   (number 0 is for test models)
  *
  * Each model is a rigged GLB at public/patient/<ID>.glb (served as
  * /patient/<ID>.glb). Any rigged humanoid works with the clinical skin signs
@@ -21,7 +21,7 @@ export interface PatientModelInfo {
   url: string;
 }
 
-export const PATIENT_ID_RE = /^PT_(AM|AF|C)_([1-9]\d*)$/;
+export const PATIENT_ID_RE = /^PT_(AM|AF|C)_(0|[1-9]\d*)$/;
 
 export const DEFAULT_PATIENT_ID = 'PT_AM_1';
 
@@ -33,7 +33,7 @@ export function patientModelUrl(id: string): string {
 }
 
 export function patientId(group: PatientGroup, number: number): string {
-  return `PT_${group}_${Math.max(1, Math.floor(number))}`;
+  return `PT_${group}_${Math.max(0, Math.floor(number))}`;
 }
 
 /** Parses "PT_AF_2" (case and spaces forgiven); null if it isn't a patient ID. */
@@ -61,6 +61,33 @@ export function resolvePatientId(info?: { modelId?: string; age?: number } | nul
   if (explicit) return explicit.id;
   if (info?.age !== undefined && info.age < 18) return patientId('C', 1);
   return DEFAULT_PATIENT_ID;
+}
+
+/**
+ * Model chosen for testing with `?patient=PT_AM_0` in the address bar. It sticks
+ * for the browser tab (sessionStorage) so in-app navigation keeps it;
+ * `?patient=default` clears it.
+ */
+export function testPatientOverride(): string | null {
+  if (typeof window === 'undefined') return null;
+  const KEY = 'orsim.testPatient';
+  let fromUrl: string | null = null;
+  try {
+    fromUrl = new URLSearchParams(window.location.search).get('patient');
+  } catch {
+    fromUrl = null;
+  }
+  try {
+    if (fromUrl !== null) {
+      const parsed = parsePatientId(fromUrl);
+      if (parsed) sessionStorage.setItem(KEY, parsed.id);
+      else sessionStorage.removeItem(KEY);
+      return parsed?.id ?? null;
+    }
+    return parsePatientId(sessionStorage.getItem(KEY))?.id ?? null;
+  } catch {
+    return parsePatientId(fromUrl)?.id ?? null;   // storage blocked: URL only
+  }
 }
 
 /**
