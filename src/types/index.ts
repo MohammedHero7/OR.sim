@@ -183,6 +183,8 @@ export interface PatientInfo {
   asa: 1 | 2 | 3 | 4 | 5;
   allergies: string[];
   procedure: string;
+  /** 3D model ID, e.g. "PT_AM_1", "PT_AF_2", "PT_C_1" (see patientModels.ts). */
+  modelId?: string;
 }
 
 export interface SimSession {

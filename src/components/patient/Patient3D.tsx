@@ -19,7 +19,9 @@
  *
  * Plus procedural pieces that aren't worth baking:
  *
- *   • Skin colour smoothly lerps toward the target hex instead of snapping.
+ *   • Skin signs — central/peripheral cyanosis, pallor, flushing, mottling,
+ *     diaphoresis — are drawn per body region by clinicalSkin.ts (regions come
+ *     from the rig's bone weights) and ease in over seconds.
  *   • Fasciculations add a small per-frame tremor on the whole rig.
  *
  * To (re)export the 3D model: open Patient.blend — each clip lives on its own
@@ -35,8 +37,12 @@
  *     (otherwise every clip bakes all bones and simultaneously playing clips
  *     average each other out in three.js — eyes would only half-close)
  *   • Shape Keys + Skinning: on, Cameras: on, Include → Visible Objects
- * Save as public/patient/Patient.glb — served at /patient/Patient.glb, which
- * this component prefers over the GitHub-release fallback below.
+ * Save as public/patient/<ID>.glb, where <ID> follows the patient naming in
+ * patientModels.ts — PT_AM_1 (adult male), PT_AF_1 (adult female), PT_C_1
+ * (child). A scenario picks its model with patientInfo.modelId; without one,
+ * under-18s get PT_C_1 and everyone else PT_AM_1. Missing files fall back to
+ * PT_AM_1, then the legacy public/patient/Patient.glb, then the GitHub-release
+ * copy below.
  */
 
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -44,13 +50,15 @@ import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { Environment, useAnimations } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { AnimationAction, Color, LoopOnce, PerspectiveCamera } from 'three';
+import { AnimationAction, LoopOnce, PerspectiveCamera } from 'three';
 import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
+import { clinicalSkinFromPatient, type ClinicalSkinOptions } from './clinicalSkin';
+import { useClinicalSkin } from './useClinicalSkin';
+import { patientModelCandidates, resolvePatientId } from './patientModels';
 
-// Local copy (public/patient/Patient.glb) is preferred; the GitHub release is
-// only a fallback so the sim still works before the asset has been copied in.
-const LOCAL_MODEL_URL = '/patient/Patient.glb';
+// Local models (public/patient/*.glb) are preferred; the GitHub release is
+// only a fallback so the sim still works before the assets have been copied in.
 const FALLBACK_MODEL_URL = 'https://github.com/MohammedHero7/OR.sim/releases/download/Patients/Patient.glb';
 
 // Match Blender clip names case-insensitively so re-export ".001" suffixes are
@@ -62,16 +70,18 @@ const CLIP_PATTERNS = {
   mouthOpenDown: /mouth.*open.*down|down.*mouth/i,
 };
 
+// The MakeHuman body texture is pale; this multiplier (the old healthy skin
+// colour) keeps the familiar look. Other models usually want no tint.
+const SKIN_OPTIONS: ClinicalSkinOptions = { baseTint: '#e8c4b0' };
+
 // ─── 3D mesh + animation driver ─────────────────────────────────────────────
 function PatientMesh({
   state,
   elapsedSeconds,
-  skinHex,
   modelUrl,
 }: {
   state: PatientState;
   elapsedSeconds: number;
-  skinHex: string;
   modelUrl: string;
 }) {
   // The shipped model is meshopt-compressed (EXT_meshopt_compression);
@@ -97,25 +107,8 @@ function PatientMesh({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actions, names.join('|')]);
 
-  // Skin meshes — for colour tinting. Prefer meshes whose material/object name
-  // says body/skin (MakeHuman exports the body material as "Human.body"): the
-  // scene now also carries bed, cloth, ETT and laryngoscope meshes that must
-  // never tint. Falls back to the old exclusion heuristic for older models
-  // without body/skin names.
-  const skinMeshes = useMemo(() => {
-    const skin: any[] = [];
-    const legacy: any[] = [];
-    const skinRe = /(body|skin)/i;
-    const internalRe = /(teeth|tongue|eyebrow|eyelash|eye0|eyeball|gum|skull|high.?poly|short01|hair)/i;
-    gltf.scene.traverse((obj: any) => {
-      if (!obj.isMesh || !obj.material || !('color' in obj.material)) return;
-      const n = obj.name || '';
-      const m = obj.material.name || '';
-      if (skinRe.test(n) || skinRe.test(m)) skin.push(obj);
-      else if (!internalRe.test(n) && !internalRe.test(m)) legacy.push(obj);
-    });
-    return skin.length ? skin : legacy;
-  }, [gltf]);
+  // Region-aware skin signs driven by the physiology engine.
+  useClinicalSkin(gltf.scene, clinicalSkinFromPatient(state), SKIN_OPTIONS);
 
   // Remember scene rest position for tremor.
   const restPos = useRef({ x: gltf.scene.position.x, y: gltf.scene.position.y });
@@ -176,20 +169,8 @@ function PatientMesh({
   useOneShotOnRise(clips.mouthOpenUp, intubating);
   useOneShotOnRise(clips.mouthOpenDown, state.isIntubated);
 
-  // ── Per-frame: colour lerp + fasciculation tremor ───────────────────────
-  const targetColor = useRef(new Color(skinHex));
-  const colorInitialised = useRef(false);
-  useEffect(() => { targetColor.current.set(skinHex); }, [skinHex]);
-
-  useFrame((_, delta) => {
-    if (!colorInitialised.current) {
-      skinMeshes.forEach((m) => m.material.color.copy(targetColor.current));
-      colorInitialised.current = true;
-    } else {
-      const k = Math.min(1, delta * 2); // ~0.5s to reach target
-      skinMeshes.forEach((m) => m.material.color.lerp(targetColor.current, k));
-    }
-
+  // ── Per-frame: fasciculation tremor ─────────────────────────────────────
+  useFrame(() => {
     if (state.fasciculations) {
       const j = 0.0015;
       gltf.scene.position.x = restPos.current.x + (Math.random() - 0.5) * j;
@@ -232,45 +213,59 @@ function useOneShotOnRise(action: AnimationAction | null, active: boolean) {
 }
 
 // ─── Top-level component ────────────────────────────────────────────────────
-export default function Patient3D({ className }: { className?: string }) {
-  const { patientState: s, elapsedSeconds } = useSim();
-  const [modelUrl, setModelUrl] = useState<string>(FALLBACK_MODEL_URL);
+export default function Patient3D({ className, patientId }: { className?: string; patientId?: string }) {
+  const { patientState: s, elapsedSeconds, selectedScenario } = useSim();
+  const id = patientId ?? resolvePatientId(selectedScenario?.patientInfo);
+  const [modelUrl, setModelUrl] = useState<string | null>(null);
 
-  // Prefer the local model when the app ships one. Dev servers answer unknown
-  // paths with index.html, so a 200 alone isn't proof — check the type too.
+  // Use the first local model the app actually ships. Dev servers answer
+  // unknown paths with index.html, so a 200 alone isn't proof — check the
+  // type too. No local model at all → the release copy.
   useEffect(() => {
     let cancelled = false;
-    fetch(LOCAL_MODEL_URL, { method: 'HEAD' })
-      .then((r) => {
-        const type = r.headers.get('content-type') ?? '';
-        if (!cancelled && r.ok && !type.includes('text/html')) setModelUrl(LOCAL_MODEL_URL);
-      })
-      .catch(() => {}); // no local copy — keep the release fallback
+    setModelUrl(null);
+    (async () => {
+      for (const url of patientModelCandidates(id)) {
+        try {
+          const r = await fetch(url, { method: 'HEAD' });
+          const type = r.headers.get('content-type') ?? '';
+          if (r.ok && !type.includes('text/html')) {
+            if (!cancelled) setModelUrl(url);
+            return;
+          }
+        } catch {
+          // unreachable — try the next one
+        }
+      }
+      if (!cancelled) setModelUrl(FALLBACK_MODEL_URL);
+    })();
     return () => { cancelled = true; };
-  }, []);
+  }, [id]);
 
   const skinHex = skinColor(s);
 
   return (
     <div className={className} style={{ width: '100%', height: '100%' }}>
-      <ModelErrorBoundary
-        key={modelUrl}
-        fallback={<PatientSVGFallback state={s} skinHex={skinHex} />}
-        onError={() => {
-          // Local model failed to load/parse → retry once from the release
-          // URL; if that fails too the SVG fallback stays up.
-          if (modelUrl !== FALLBACK_MODEL_URL) setModelUrl(FALLBACK_MODEL_URL);
-        }}
-      >
-        <Canvas>
-          <ambientLight intensity={0.6} />
-          <directionalLight position={[3, 4, 2]} intensity={0.9} />
-          <Suspense fallback={null}>
-            <PatientMesh state={s} elapsedSeconds={elapsedSeconds} skinHex={skinHex} modelUrl={modelUrl} />
-            <Environment preset="studio" />
-          </Suspense>
-        </Canvas>
-      </ModelErrorBoundary>
+      {modelUrl && (
+        <ModelErrorBoundary
+          key={modelUrl}
+          fallback={<PatientSVGFallback state={s} skinHex={skinHex} />}
+          onError={() => {
+            // Local model failed to load/parse → retry once from the release
+            // URL; if that fails too the SVG fallback stays up.
+            if (modelUrl !== FALLBACK_MODEL_URL) setModelUrl(FALLBACK_MODEL_URL);
+          }}
+        >
+          <Canvas>
+            <ambientLight intensity={0.6} />
+            <directionalLight position={[3, 4, 2]} intensity={0.9} />
+            <Suspense fallback={null}>
+              <PatientMesh state={s} elapsedSeconds={elapsedSeconds} modelUrl={modelUrl} />
+              <Environment preset="studio" />
+            </Suspense>
+          </Canvas>
+        </ModelErrorBoundary>
+      )}
     </div>
   );
 }
@@ -293,7 +288,7 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-// ─── Skin-colour helper ─────────────────────────────────────────────────────
+// ─── Skin-colour helper (2D fallback only) ──────────────────────────────────
 function skinColor(s: PatientState): string {
   const cyanosis = clamp01(s.cyanosis);
   const pallor = clamp01(s.pallor);
