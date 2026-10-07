@@ -166,8 +166,11 @@ function PatientMesh({
     [state.airwayInterventions, elapsedSeconds],
   );
 
-  useOneShotOnRise(clips.mouthOpenUp, intubating);
-  useOneShotOnRise(clips.mouthOpenDown, state.isIntubated);
+  // The two clips move the same jaw and neck joints and each holds its last
+  // frame, so starting one fades the other out (held together they would
+  // average to a half-open mouth).
+  useOneShotOnRise(clips.mouthOpenUp, intubating, clips.mouthOpenDown);
+  useOneShotOnRise(clips.mouthOpenDown, state.isIntubated, clips.mouthOpenUp);
 
   // ── Per-frame: fasciculation tremor ─────────────────────────────────────
   useFrame(() => {
@@ -197,7 +200,8 @@ function PatientMesh({
 
 // Plays an action once on the rising edge of `active`. Forward-only — does
 // nothing on the falling edge (the paired clip handles the return).
-function useOneShotOnRise(action: AnimationAction | null, active: boolean) {
+// `replaces`: a held clip to fade out when this one starts.
+function useOneShotOnRise(action: AnimationAction | null, active: boolean, replaces?: AnimationAction | null) {
   const prev = useRef(false);
   useEffect(() => {
     if (!action) return;
@@ -208,8 +212,9 @@ function useOneShotOnRise(action: AnimationAction | null, active: boolean) {
       action.clampWhenFinished = true;
       action.timeScale = 1;
       action.reset().play();
+      if (replaces && replaces !== action && replaces.enabled) replaces.fadeOut(0.25);
     }
-  }, [action, active]);
+  }, [action, active, replaces]);
 }
 
 // ─── Top-level component ────────────────────────────────────────────────────
