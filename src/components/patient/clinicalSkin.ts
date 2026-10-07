@@ -123,8 +123,10 @@ interface Rule {
 // LeftUpLeg, LeftForeArm) and Rigify (f_index.03.L, shin.L, upper_arm.L).
 const PHALANX = (n: string) => new RegExp(`(thumb|index|middle|ring|pinky|little)[._]?0?${n}(?![0-9])`, 'i');
 const BONE_RULES: Rule[] = [
-  // lips & mouth
-  { re: /lip|oris|mouth/i, w: [1, 0, 1, 0] },
+  // lips (MetaHuman FACIAL_*Lip*, MakeHuman oris*); the skin around the mouth
+  // (MetaHuman FACIAL_C_MouthUpper...) only gets a circumoral shadow
+  { re: /lip\w*skin|mouth(?!interior)/i, w: [0.35, 0, 1, 0] },
+  { re: /lip|oris|mouthinterior/i, w: [1, 0, 1, 0] },
   { re: /tongue/i, w: [1, 0, 1, 0] },
   // ears & nose tip
   { re: /(^|[^a-z])ear|earlobe/i, w: [0, 0.75, 1, 0] },

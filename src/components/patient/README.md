@@ -12,6 +12,8 @@ Patient models are named `PT_<group>_<number>`:
 
 Each model is a GLB file at `public/patient/<ID>.glb`, for example `public/patient/PT_AF_1.glb`.
 
+Number 0 is for test models (`PT_AM_0`). To try any model without changing a scenario, open the site with `?patient=PT_AM_0` in the address. The choice lasts until the browser tab closes, and `?patient=default` clears it.
+
 A scenario chooses its model with `patientInfo.modelId`, for example `modelId: 'PT_AF_1'`. If a scenario sets no `modelId`, patients under 18 get `PT_C_1` and everyone else gets `PT_AM_1`. If the chosen file isn't there yet, the app tries `PT_AM_1`, then the old `Patient.glb`, then the GitHub release copy. You can add the new models one at a time.
 
 Helpers for this are in `patientModels.ts`: `parsePatientId`, `resolvePatientId` and `patientModelCandidates`.
