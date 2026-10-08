@@ -190,11 +190,19 @@ function PatientMesh({
 
   // PT_ models have physically based materials; the studio environment that
   // suits the legacy model washes them out, so they take less of it.
+  // Hair cards and lashes are alpha-tested: with the canvas's multisampling,
+  // alpha to coverage softens their cut-out edges instead of leaving them jagged.
   useEffect(() => {
     if (isLegacyModel(modelUrl)) return;
     gltf.scene.traverse((obj: any) => {
       const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
-      for (const m of mats) if ('envMapIntensity' in m) m.envMapIntensity = PT_ENV_INTENSITY;
+      for (const m of mats) {
+        if ('envMapIntensity' in m) m.envMapIntensity = PT_ENV_INTENSITY;
+        if (m.alphaTest > 0 && !m.alphaToCoverage) {
+          m.alphaToCoverage = true;
+          m.needsUpdate = true;
+        }
+      }
     });
   }, [gltf, modelUrl]);
 

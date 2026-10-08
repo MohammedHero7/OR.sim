@@ -209,7 +209,7 @@ function kneeFrame(sm: SkinnedMesh): KneeFrame | null {
 // Props, clothes and bedding, matched on the mesh, its material and its parents
 // (multi-material glTF meshes load as a group whose children are unnamed).
 const NOT_PATIENT = /((^|[^a-z])ett([^a-z]|$)|tube|bed|laryngo|blade|cloth|sheet|drape|gown|shirt|pants|trouser|blanket|pillow|monitor|(^|[^a-z])mask|cuff|electrode|shoe|sock|glove)/i;
-const HAIR = /(eyelash|lash|eyebrow|brow|hair|short0|beard|groom|fuzz)/i;
+const HAIR = /(eyelash|lash|eyebrow|brow|hair|short0|beard|mo?ustache|groom|fuzz)/i;
 const FILMS = /(eyeshell|eye_?shell|eyeedge|eye_?edge|lacrimal|cornea|occlusion|tear|saliva|cartilage)/i;
 const MUCOSA = /(tongue|gum|teeth|tooth|mouth)/i;
 const EYE = /(eyeball|eye_?(l|r|left|right)([^a-z]|$)|eyeleft|eyeright|sclera|high-?poly|^eye)/i;

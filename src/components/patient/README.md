@@ -21,7 +21,8 @@ Helpers for this are in `patientModels.ts`: `parsePatientId`, `resolvePatientId`
 ### What a model needs
 
 - A rigged humanoid with skin weights. These bone-naming schemes are recognised: MakeHuman, MetaHuman / Unreal, Mixamo and Rigify.
-- Recognisable mesh or material names, such as `body`, `head`, `skin`, `teeth`, `tongue` and `eye`. Props, clothes, bedding, hair and lashes are left alone.
+- Recognisable mesh or material names, such as `body`, `head`, `skin`, `teeth`, `tongue` and `eye`. Props, clothes, bedding, hair (`hair`, `eyebrows`, `beard`, `mustache`) and lashes are left alone.
+- Hair as cards: skinned meshes with an alpha-cut (glTF `MASK`), double-sided material. The app turns on alpha to coverage for these so their edges stay soft. The MetaHuman DNA Importer's **Import Hair Cards** makes them from an Unreal groom.
 - A camera in the file, since `Patient3D` uses the GLB's own camera. Keep the baked animation clips described at the top of `Patient3D.tsx`.
 
 The model needs no extra painting or export settings for the skin signs.
