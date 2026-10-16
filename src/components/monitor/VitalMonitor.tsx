@@ -41,6 +41,8 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
     alarmPriority 
   } = useSim();
   const s = patientState;
+  // VF / asystole / PEA produce no arterial pulse, so pleth and ABP go flat.
+  const pulsatile = !s.isArrested && s.rhythm !== 'vfib' && s.rhythm !== 'asystole' && s.rhythm !== 'pea';
   const [modules, setModules] = useState<ModuleSetup>({
     abp: true, bis: true, tof: false, vent: true, temp: true, glucose: false,
   });
@@ -173,7 +175,7 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
           value={s.spo2 < 1 ? '---' : Math.round(s.spo2)}
           unit="%"
           sub={`pulse ${s.hr}`}
-          canvas={(w) => <SpO2Canvas spo2={s.spo2} hr={s.hr} isApneic={s.isApneic} width={w} height={58} />}
+          canvas={(w) => <SpO2Canvas spo2={s.spo2} hr={pulsatile ? s.hr : 0} isApneic={s.isApneic} width={w} height={58} />}
           height={58}
         />
 
@@ -249,7 +251,7 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
             value={s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '---'}
             unit="mmHg"
             sub={`MAP ${s.map > 0 ? Math.round(s.map) : '--'}`}
-            canvas={(w) => <ABPCanvas bpSys={s.bpSys} bpDia={s.bpDia} hr={s.hr} width={w} height={52} />}
+            canvas={(w) => <ABPCanvas bpSys={s.bpSys} bpDia={s.bpDia} hr={pulsatile ? s.hr : 0} width={w} height={52} />}
             height={52}
           />
         )}
