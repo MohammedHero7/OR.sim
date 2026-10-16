@@ -15,7 +15,7 @@ describe('baseline drift', () => {
   });
 
   it('without a baseline, BP drifts toward a healthy adult 120/75', () => {
-    const st = run(withState({ bpSys: 160, bpDia: 95, svr: 1500 }), 300);
+    const st = run(withState({ bpSys: 160, bpDia: 95, svr: 1295 }), 300);
     expect(st.bpSys).toBeLessThan(150);
   });
 

@@ -24,7 +24,7 @@ interface CompletionStats {
 }
 
 export default function ProcedureCompletion({ onContinue }: { onContinue: () => void }) {
-  const { patientState, actionLogs, elapsedSeconds, selectedScenario, stopSimulation, activeGroupCase, clearActiveGroupCase } = useSim();
+  const { patientState, actionLogs, elapsedSeconds, selectedScenario, resetSimulation, activeGroupCase, clearActiveGroupCase } = useSim();
   const { user } = useAuth();
 
   const stats = calculateStats();
@@ -357,7 +357,9 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
         <div className="px-8 py-6 flex gap-3">
           <button
             onClick={() => {
-              stopSimulation();
+              // Actually end the run: clear patient, scenario and timeline (pausing
+              // alone left the old case selected and reopenable).
+              resetSimulation();
               onContinue();
             }}
             className="flex-1 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold py-3 rounded-lg transition-colors cursor-pointer z-50"

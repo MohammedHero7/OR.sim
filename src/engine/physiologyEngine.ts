@@ -9,6 +9,13 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+// Round randomly up/down so tiny per-tick drifts (<0.5) still accumulate on average
+// instead of being rounded away to nothing.
+function stochasticRound(v: number): number {
+  const f = Math.floor(v);
+  return Math.random() < v - f ? f + 1 : f;
+}
+
 function jitter(v: number, spread: number): number {
   return v + (Math.random() - 0.5) * spread * 2;
 }
@@ -242,11 +249,11 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
     const targetSys = isShock ? 0 : (next.baselineBpSys ?? 120);
     const targetDia = isShock ? 0 : (next.baselineBpDia ?? 75);
     if (next.bpSys > 0) {
-      next.bpSys = Math.round(next.bpSys + (targetSys - next.bpSys) * 0.006);
+      next.bpSys = next.bpSys + stochasticRound((targetSys - next.bpSys) * 0.006);
       next.bpSys = clamp(jitter(next.bpSys, 1.5), 0, 260);
     }
     if (next.bpDia > 0) {
-      next.bpDia = Math.round(next.bpDia + (targetDia - next.bpDia) * 0.006);
+      next.bpDia = next.bpDia + stochasticRound((targetDia - next.bpDia) * 0.006);
       next.bpDia = clamp(jitter(next.bpDia, 1.0), 0, 160);
     }
   }

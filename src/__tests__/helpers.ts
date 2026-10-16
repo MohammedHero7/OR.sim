@@ -7,7 +7,7 @@ export const baseState = {
   isApneic: false, isParalyzed: false, isArrested: false, isBronchospasm: false,
   isIntubated: false, isMasked: false, isVentilating: false,
   rhythm: 'nsr', stSegment: 0, fasciculations: false, seizures: false,
-  svr: 1000, sv: 70, peakPressure: 0, co: 5.5, cvp: 4, icp: 10, cpp: 80,
+  svr: 1295, sv: 70, peakPressure: 0, co: 5.5, cvp: 4, icp: 10, cpp: 80,
   isLaryngospasm: false, isAutoregulationBroken: false, status: 'alive', fio2: 0.21,
   cyanosis: 0, pallor: 0, flushing: 0, sweating: false, pupilSize: 4, preoxygenated: false,
   activeEffects: [], airwayInterventions: [],

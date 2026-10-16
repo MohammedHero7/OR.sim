@@ -361,6 +361,10 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     setSession(null);
     setSelectedScenario(null);
     sessionIdRef.current = null;
+    // Tell the room the case is over so viewers don't keep the old scenario.
+    if (isHostRef.current) {
+      try { getSocket().emit('reset'); } catch { /* socket not ready */ }
+    }
   }, []);
 
   const administerMedication = useCallback(
