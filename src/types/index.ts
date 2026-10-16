@@ -56,6 +56,12 @@ export interface PatientState {
   icp: number; // mmHg (Normal < 15)
   cpp: number; // mmHg (MAP - ICP)
   isAutoregulationBroken: boolean; // if true, CPP directly follows MAP
+  // --- Patient baseline (the scenario's starting vitals). Untreated vitals drift back
+  // toward these, not toward a generic 120/75, so hypertensive / hypovolaemic
+  // patients stay that way until treated. Optional → falls back to a healthy adult.
+  baselineBpSys?: number;
+  baselineBpDia?: number;
+  baselineHr?: number;
 }
 
 export type VentMode = 'VC' | 'PC' | 'PSV' | 'SIMV';
@@ -82,7 +88,10 @@ export interface ActiveEffect {
   startTime: number; // elapsed seconds
   duration: number; // seconds
   magnitude: number; // 0-1
-  targetState: Partial<PatientState>; // final state changes to apply
+  targetState: Partial<PatientState>; // flags / non-numeric state applied while active (and numeric targets for legacy effects)
+  delta?: Record<string, number>; // numeric changes at full effect; applied via the envelope so drugs stack and wear off
+  applied?: Record<string, number>; // amount of each delta already applied to the state
+  decayStart?: number; // seconds after start at which wear-off begins (default 60% of duration)
 }
 
 export interface AirwayIntervention {

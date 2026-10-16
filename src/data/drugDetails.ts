@@ -162,7 +162,7 @@ export const DRUG_DETAILS: Record<string, DrugDetail> = {
   },
 
   dexmedetomidine: {
-    mechanism: 'Highly selective α2-adrenergic agonist (1300:1 vs α1) — locus-coeruleus mediated sedation that resembles natural sleep. Patient remains rousable; minimal respiratory depression.',
+    mechanism: 'Highly selective α2-adrenergic agonist (~1600:1 vs α1) — locus-coeruleus mediated sedation that resembles natural sleep. Patient remains rousable; minimal respiratory depression.',
     pharmacokinetics: 'Onset 5–10 min IV. Distribution half-life 6 min, elimination half-life 2 h. Hepatic glucuronidation. Reduce dose in hepatic failure.',
     indications: [
       'ICU sedation (especially mechanical ventilation weaning)',

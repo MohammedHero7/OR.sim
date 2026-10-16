@@ -1,7 +1,11 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect, AlarmLimits, AlarmPriority, ScriptedEvent, ScriptedTriggerEvent } from '../types';
-import { tickPatientState, applyMedicationEffect } from '../engine/physiologyEngine';
+import { tickPatientState, applyMedicationEffect, computeMAP } from '../engine/physiologyEngine';
 import { getMedById } from '../data/pharmacology';
+import { scaleDrugEffect, ageSensitivity } from '../engine/doseScaling';
+import { splitEffect, releaseEffect } from '../engine/effects';
+
+const NONDEPOL_BLOCKERS = ['rocuronium', 'vecuronium', 'cisatracurium'];
 import { monitorAudio } from '../engine/monitorAudio';
 import { 
   collection, 
@@ -51,6 +55,8 @@ interface SimContextValue {
   /** Call once the run's attempt is recorded, so it can't be recorded twice. */
   clearActiveGroupCase: () => void;
 }
+
+const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 const defaultState: PatientState = {
   hr: 78,
@@ -151,6 +157,8 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [selectedScenario, setSelectedScenario] = useState<Scenario | null>(null);
+  const ageRef = useRef<number | undefined>(undefined);
+  ageRef.current = selectedScenario?.patientInfo?.age;
   const [nibpCycling, setNibpCycling] = useState(false);
   const [alarmLimits, setAlarmLimitsState] = useState<AlarmLimits>({
     hrLow: 40,
@@ -280,6 +288,16 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       ...defaultState,
       ...scenario.initialState,
     };
+    // Remember the patient's own baseline so vitals drift back to *their* normal.
+    initialState.baselineBpSys = initialState.bpSys > 0 ? initialState.bpSys : undefined;
+    initialState.baselineBpDia = initialState.bpDia > 0 ? initialState.bpDia : undefined;
+    // Keep the hemodynamic model consistent with the starting BP (MAP = CO × SVR / 80 + CVP),
+    // otherwise the engine slowly drags BP toward the default SVR's MAP.
+    if (scenario.initialState?.svr === undefined && initialState.bpSys > 0 && initialState.co > 0) {
+      const map0 = computeMAP(initialState.bpSys, initialState.bpDia);
+      initialState.svr = Math.round(clampN(((map0 - initialState.cvp) * 80) / initialState.co, 400, 3000));
+    }
+    initialState.baselineHr = initialState.hr > 0 && initialState.rhythm === 'nsr' ? initialState.hr : undefined;
 
     firedEventsRef.current = new Set();
     setPatientState(initialState);
@@ -346,6 +364,10 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     setSession(null);
     setSelectedScenario(null);
     sessionIdRef.current = null;
+    // Tell the room the case is over so viewers don't keep the old scenario.
+    if (isHostRef.current) {
+      try { getSocket().emit('reset'); } catch { /* socket not ready */ }
+    }
   }, []);
 
   const administerMedication = useCallback(
@@ -363,45 +385,63 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
 
       const currentState = stateRef.current;
       const doseVal = dose ?? 1;
-      const effects = med.effects(currentState, speed, doseVal);
+      const sensitivity = ageSensitivity(ageRef.current, med.category);
+      const effects = scaleDrugEffect(
+        currentState,
+        med.effects(currentState, speed, doseVal),
+        doseVal,
+        sensitivity,
+      );
 
-      // Register a tracked active effect with onset timing
-      const tracked: ActiveEffect = {
-        id: crypto.randomUUID(),
-        drug: med.id,
-        effect: med.name,
-        startTime: elapsedRef.current,
-        onset: med.onset,
-        duration: med.duration,
-        magnitude: speed === 'fast' ? 1 : 0.6,
-        targetState: effects,
+      // During arrest the vitals are zeros, so "change from now" is meaningless —
+      // apply those effects as absolute targets (legacy path). Otherwise track numeric
+      // changes as deltas so doses stack and wear off.
+      const trackDeltas = !currentState.isArrested && currentState.hr > 0;
+      const buildEffect = (id: string, label: string, target: Partial<PatientState>, onset: number, duration: number, magnitude: number): ActiveEffect => {
+        const base = { id: crypto.randomUUID(), drug: id, effect: label, startTime: elapsedRef.current, onset, duration, magnitude };
+        if (!trackDeltas) return { ...base, targetState: target };
+        const { delta, flags } = splitEffect(currentState, target);
+        // A reversal's twitch recovery is permanent — it comes from releasing the
+        // blocker below, not from a time-limited delta that would re-paralyse later.
+        if (med.category === 'reversal') delete delta.tof;
+        return { ...base, targetState: flags, delta, applied: {} };
       };
 
+      const tracked = buildEffect(med.id, med.name, effects, med.onset, med.duration, speed === 'fast' ? 1 : 0.6);
       const newEffects: ActiveEffect[] = [tracked];
 
       // Optional transient burst — used for things like RSI hypotension that
       // last ~60 s and then wash out, layered on top of the sustained effect.
       const transient = med.transientEffects?.(currentState, speed, doseVal);
-      if (transient) {
-        newEffects.push({
-          id: crypto.randomUUID(),
-          drug: `${med.id}_transient`,
-          effect: `${med.name} (transient)`,
-          startTime: elapsedRef.current,
-          onset: transient.onset ?? 5,
-          duration: transient.duration,
-          magnitude: 1,
-          targetState: transient.state,
-        });
+      if (transient && doseVal > 0) {
+        newEffects.push(buildEffect(
+          `${med.id}_transient`,
+          `${med.name} (transient)`,
+          scaleDrugEffect(currentState, transient.state, doseVal, sensitivity),
+          transient.onset ?? 5,
+          transient.duration,
+          1,
+        ));
       }
+
+      // Antagonists end the action of the drug they reverse: sugammadex always
+      // (for roc/vec), neostigmine only once some twitches have returned (TOF >= 2).
+      const reverses = med.id === 'sugammadex' || (med.id === 'neostigmine' && currentState.tof >= 2);
+      const nowT = elapsedRef.current;
 
       setPatientState((prev) => ({
         ...prev,
-        activeEffects: [...prev.activeEffects, ...newEffects],
+        activeEffects: [
+          ...(reverses
+            ? prev.activeEffects.map((e) =>
+                NONDEPOL_BLOCKERS.includes(e.drug) ? releaseEffect(e, nowT) : e)
+            : prev.activeEffects),
+          ...newEffects,
+        ],
       }));
       addLog(
         'medication',
-        `${med.name} — ${speed === 'fast' ? 'RAPID push' : 'slow push'}`,
+        `${med.name} ${doseVal !== 1 ? `${doseVal}× dose ` : ''}— ${speed === 'fast' ? 'RAPID push' : 'slow push'}`,
         { medId, speed, dose }
       );
     },

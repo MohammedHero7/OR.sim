@@ -10,19 +10,26 @@ you can share a link and run a sim with other clinicians live.
 
 ```bash
 npm ci
+cp .env.example .env     # then fill in the values (see below)
+npm run server           # Express + Socket.IO + Vite dev middleware
+```
 
-# Two terminals (or one with the combined script):
-npm run build
-
-
-Open http://localhost:5173 — that's room `main`. Open another browser tab to
+Open http://localhost:3000 — that's room `main`. Open another browser tab to
 the same URL and you'll see them sharing the same patient state in real time.
+
+`.env` needs the `VITE_FIREBASE_*` values for your Firebase project, and
+`ANTHROPIC_API_KEY` if you want AI scenario generation (used by the server
+only — never put it in a `VITE_` variable, those are bundled into the browser).
+**Never commit `.env`.**
+
+Other commands: `npm test` (unit tests), `npm run build` (type-check + production
+build), `npm start` (serve the built app in production mode).
 
 To use a different room, add `?room=anything` to the URL:
 
 ```
-http://localhost:5173/?room=trauma-bay-1
-http://localhost:5173/?room=trauma-bay-1&name=Dr.Smith
+http://localhost:3000/?room=trauma-bay-1
+http://localhost:3000/?room=trauma-bay-1&name=Dr.Smith
 ```
 
 Everyone with the same `room=` value sees and controls the same patient.
@@ -59,10 +66,10 @@ Same recipe — build with `npm run build`, start with `npm start`, set
 
 ```bash
 npm run build
-NODE_ENV=production node server/index.js   # runs on :3001
+npm start                                  # runs on :3000
 # in another terminal:
-npx localtunnel --port 3001
-# or:  ngrok http 3001
+npx localtunnel --port 3000
+# or:  ngrok http 3000
 ```
 
 You'll get a public URL — share `<url>/?room=foo`. Closes when you stop the

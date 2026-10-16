@@ -38,10 +38,11 @@ interface SyringeButtonProps {
   doseLabel: string;
   color: string;
   category: MedCategory;
-  onAdminister: (medId: string, speed: 'fast' | 'slow') => void;
+  dose: number;
+  onAdminister: (medId: string, speed: 'fast' | 'slow', dose?: number) => void;
 }
 
-function SyringeButton({ medId, medName, doseLabel, category, onAdminister }: SyringeButtonProps) {
+function SyringeButton({ medId, medName, doseLabel, category, dose, onAdminister }: SyringeButtonProps) {
   const [progress, setProgress] = useState(0);
   const [isSlow, setIsSlow] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -66,7 +67,7 @@ function SyringeButton({ medId, medName, doseLabel, category, onAdminister }: Sy
 
   const handleUp = () => {
     if (timerRef.current) clearInterval(timerRef.current);
-    onAdminister(medId, slowRef.current ? 'slow' : 'fast');
+    onAdminister(medId, slowRef.current ? 'slow' : 'fast', dose);
     setProgress(0);
     setIsSlow(false);
   };
@@ -132,6 +133,7 @@ const CATEGORY_ORDER: MedCategory[] = [
 
 export default function MedicationPanel() {
   const { administerMedication } = useSim();
+  const [dose, setDose] = useState(1);
   const [openCategories, setOpenCategories] = useState<Set<MedCategory>>(
     new Set(['induction', 'opioid', 'paralytic', 'vasopressor', 'emergency'])
   );
@@ -159,6 +161,19 @@ export default function MedicationPanel() {
         <Pill size={14} className="text-emerald-400" />
         <h2 className="text-sm font-semibold text-gray-200 uppercase tracking-wider">Medication Drawers</h2>
         <span className="text-xs text-gray-500">Hold 3s = slow push</span>
+        <div className="ml-auto flex items-center gap-1" title="Multiple of the labelled dose">
+          {[0.25, 0.5, 1, 2].map((d) => (
+            <button
+              key={d}
+              onClick={() => setDose(d)}
+              className={`px-1.5 py-0.5 rounded text-[11px] font-bold border ${
+                dose === d ? 'bg-emerald-500 text-black border-emerald-400' : 'text-gray-400 border-white/15 hover:text-white'
+              }`}
+            >
+              {d}×
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto or-scroll px-3 py-2 space-y-1.5">
@@ -181,6 +196,7 @@ export default function MedicationPanel() {
                     doseLabel={med.doseLabel}
                     color={med.color}
                     category={med.category}
+                    dose={dose}
                     onAdminister={administerMedication}
                   />
                 ))}

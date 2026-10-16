@@ -120,8 +120,9 @@ export default function SpO2Canvas({
       tSimRef.current += dt;
       const t = tSimRef.current;
 
-      // Apnea / no perfusion → noise floor only
-      if (p.isApneic || p.spo2 <= 0 || p.hr <= 20) {
+      // No pulse / no perfusion → noise floor only.  Apnea alone does NOT
+      // flatten the pleth — the heart is still ejecting blood.
+      if (p.spo2 <= 0 || p.hr <= 20) {
         return hashNoise(t * 60, 0.6);
       }
 
