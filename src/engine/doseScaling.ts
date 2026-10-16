@@ -17,7 +17,7 @@ export const MAX_DOSE = 3;
 const FLAG_DOSE_THRESHOLD = 0.5;
 
 // Physiological bounds so an over-dose can't push a vital into nonsense values.
-const BOUNDS: Partial<Record<keyof PatientState, [number, number]>> = {
+export const BOUNDS: Partial<Record<keyof PatientState, [number, number]>> = {
   bis: [10, 100],
   hr: [20, 220],
   bpSys: [30, 260],
@@ -62,4 +62,9 @@ export function scaleDrugEffect(
     }
   }
   return out as Partial<PatientState>;
+}
+
+export function clampVital(key: string, v: number): number {
+  const b = BOUNDS[key as keyof PatientState];
+  return b ? Math.min(b[1], Math.max(b[0], v)) : v;
 }

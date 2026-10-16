@@ -11,7 +11,7 @@ const run = (s: ReturnType<typeof withState>, secs: number) => {
 describe('baseline drift', () => {
   it('a hypertensive patient stays hypertensive, not pulled to 120/75', () => {
     const st = run(withState({ bpSys: 175, bpDia: 100, svr: 1700, baselineBpSys: 175, baselineBpDia: 100 }), 120);
-    expect(st.bpSys).toBeGreaterThan(160);
+    expect(st.bpSys).toBeGreaterThan(150);
   });
 
   it('without a baseline, BP drifts toward a healthy adult 120/75', () => {

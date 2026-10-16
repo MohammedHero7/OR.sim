@@ -1,4 +1,6 @@
 import { PatientState, RhythmType } from '../types';
+import { effectEnvelope, wantedAmount } from './effects';
+import { clampVital } from './doseScaling';
 
 export function computeMAP(sys: number, dia: number): number {
   if (sys <= 0 || dia <= 0) return 0;
@@ -87,9 +89,33 @@ function rhythmHRTarget(rhythm: RhythmType, currentHR: number, baselineHr = 78):
 
 export function tickPatientState(state: PatientState, elapsedSeconds: number): PatientState {
   let next: PatientState = { ...state };
+
+  // Drug effects with a time-course: apply only the *change* in each effect's
+  // envelope this tick, so drugs stack and wear off. `offsets` is the total drug
+  // contribution currently in force; baseline-seeking dynamics below aim at
+  // (baseline + offset) so they hold the effect rather than erode it.
+  const offsets: Record<string, number> = {};
+  const n0 = next as unknown as Record<string, number>;
+  next.activeEffects = next.activeEffects.map((effect) => {
+    if (!effect.delta) return effect;
+    const env = effectEnvelope(effect, elapsedSeconds);
+    const applied = { ...(effect.applied ?? {}) };
+    let changed = false;
+    for (const [key, d] of Object.entries(effect.delta)) {
+      const want = wantedAmount(key, d, env);
+      const step = want - (applied[key] ?? 0);
+      if (step !== 0 && typeof n0[key] === 'number') {
+        n0[key] = clampVital(key, n0[key] + step);
+        applied[key] = want;
+        changed = true;
+      }
+      offsets[key] = (offsets[key] ?? 0) + d * env;
+    }
+    return changed ? { ...effect, applied } : effect;
+  });
   next = pruneEffects(next, elapsedSeconds);
 
-  // Apply gradual drug effects based on onset
+  // Flags / legacy absolute-target effects
   for (const effect of next.activeEffects) {
     const elapsed = elapsedSeconds - effect.startTime;
     if (elapsed < 0) continue;
@@ -234,9 +260,9 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
 
   // --- HR drift toward rhythm target ----------------------------------------
   if (next.status === 'alive' && !next.isArrested && next.hr > 0) {
-    const target = rhythmHRTarget(next.rhythm, next.hr, next.baselineHr);
+    const target = rhythmHRTarget(next.rhythm, next.hr, next.baselineHr) + (offsets.hr ?? 0);
     if (Math.abs(next.hr - target) > 2) {
-      next.hr = Math.round(next.hr + (target - next.hr) * 0.04);
+      next.hr = next.hr + stochasticRound((target - next.hr) * 0.04);
     } else {
       // small HRV noise
       next.hr = clamp(Math.round(jitter(next.hr, next.rhythm === 'afib' ? 8 : 2)), 0, 220);
@@ -246,8 +272,8 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
   // --- BP drift toward target -----------------------------------------------
   if (next.status === 'alive' && !next.isArrested) {
     const isShock = next.rhythm === 'vfib' || next.rhythm === 'asystole' || next.rhythm === 'pea';
-    const targetSys = isShock ? 0 : (next.baselineBpSys ?? 120);
-    const targetDia = isShock ? 0 : (next.baselineBpDia ?? 75);
+    const targetSys = isShock ? 0 : (next.baselineBpSys ?? 120) + (offsets.bpSys ?? 0);
+    const targetDia = isShock ? 0 : (next.baselineBpDia ?? 75) + (offsets.bpDia ?? 0);
     if (next.bpSys > 0) {
       next.bpSys = next.bpSys + stochasticRound((targetSys - next.bpSys) * 0.006);
       next.bpSys = clamp(jitter(next.bpSys, 1.5), 0, 260);
@@ -397,7 +423,13 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
   // Rule of thumb: MAP ≈ (CO * SVR / 80) + CVP
   // We'll let HR drive CO, and medications drive SVR/SV.
   next.co = (next.hr * next.sv) / 1000;
-  const targetMap = (next.co * next.svr) / 80 + next.cvp;
+  // Drugs already act on BP directly (via their deltas), so the hemodynamic target is
+  // computed from the drug-free HR/SV/SVR and the drug's BP offset is added on top —
+  // otherwise the model would double-count (or cancel) the drug effect.
+  const coFree = (Math.max(0, next.hr - (offsets.hr ?? 0)) * Math.max(0, next.sv - (offsets.sv ?? 0))) / 1000;
+  const svrFree = next.svr - (offsets.svr ?? 0);
+  const mapOffset = (offsets.bpDia ?? 0) + ((offsets.bpSys ?? 0) - (offsets.bpDia ?? 0)) / 3;
+  const targetMap = (coFree * svrFree) / 80 + next.cvp + mapOffset;
   
   if (next.status === 'alive' && !next.isArrested && next.hr > 0) {
     // Gradually drift BP towards the value dictated by hemodynamics
