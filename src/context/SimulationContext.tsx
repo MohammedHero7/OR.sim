@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState, useCallb
 import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect, AlarmLimits, AlarmPriority, ScriptedEvent, ScriptedTriggerEvent } from '../types';
 import { tickPatientState, applyMedicationEffect } from '../engine/physiologyEngine';
 import { getMedById } from '../data/pharmacology';
+import { scaleDrugEffect, ageSensitivity } from '../engine/doseScaling';
 import { monitorAudio } from '../engine/monitorAudio';
 import { 
   collection, 
@@ -151,6 +152,8 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [selectedScenario, setSelectedScenario] = useState<Scenario | null>(null);
+  const ageRef = useRef<number | undefined>(undefined);
+  ageRef.current = selectedScenario?.patientInfo?.age;
   const [nibpCycling, setNibpCycling] = useState(false);
   const [alarmLimits, setAlarmLimitsState] = useState<AlarmLimits>({
     hrLow: 40,
@@ -363,7 +366,12 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
 
       const currentState = stateRef.current;
       const doseVal = dose ?? 1;
-      const effects = med.effects(currentState, speed, doseVal);
+      const effects = scaleDrugEffect(
+        currentState,
+        med.effects(currentState, speed, doseVal),
+        doseVal,
+        ageSensitivity(ageRef.current, med.category),
+      );
 
       // Register a tracked active effect with onset timing
       const tracked: ActiveEffect = {
@@ -382,7 +390,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       // Optional transient burst — used for things like RSI hypotension that
       // last ~60 s and then wash out, layered on top of the sustained effect.
       const transient = med.transientEffects?.(currentState, speed, doseVal);
-      if (transient) {
+      if (transient && doseVal > 0) {
         newEffects.push({
           id: crypto.randomUUID(),
           drug: `${med.id}_transient`,
@@ -391,7 +399,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
           onset: transient.onset ?? 5,
           duration: transient.duration,
           magnitude: 1,
-          targetState: transient.state,
+          targetState: scaleDrugEffect(currentState, transient.state, doseVal, ageSensitivity(ageRef.current, med.category)),
         });
       }
 
@@ -401,7 +409,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       }));
       addLog(
         'medication',
-        `${med.name} — ${speed === 'fast' ? 'RAPID push' : 'slow push'}`,
+        `${med.name} ${doseVal !== 1 ? `${doseVal}× dose ` : ''}— ${speed === 'fast' ? 'RAPID push' : 'slow push'}`,
         { medId, speed, dose }
       );
     },
