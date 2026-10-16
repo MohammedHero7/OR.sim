@@ -56,6 +56,12 @@ export interface PatientState {
   icp: number; // mmHg (Normal < 15)
   cpp: number; // mmHg (MAP - ICP)
   isAutoregulationBroken: boolean; // if true, CPP directly follows MAP
+  // --- Patient baseline (the scenario's starting vitals). Untreated vitals drift back
+  // toward these, not toward a generic 120/75, so hypertensive / hypovolaemic
+  // patients stay that way until treated. Optional → falls back to a healthy adult.
+  baselineBpSys?: number;
+  baselineBpDia?: number;
+  baselineHr?: number;
 }
 
 export type VentMode = 'VC' | 'PC' | 'PSV' | 'SIMV';

@@ -62,7 +62,7 @@ function applyTargetState(
   }
 }
 
-function rhythmHRTarget(rhythm: RhythmType, currentHR: number): number {
+function rhythmHRTarget(rhythm: RhythmType, currentHR: number, baselineHr = 78): number {
   switch (rhythm) {
     case 'svt': return 185;
     case 'bradycardia': return 42;
@@ -74,7 +74,7 @@ function rhythmHRTarget(rhythm: RhythmType, currentHR: number): number {
     case 'pea':
       return 0;
     case 'paced': return 72;
-    default: return 78;
+    default: return baselineHr;
   }
 }
 
@@ -227,7 +227,7 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
 
   // --- HR drift toward rhythm target ----------------------------------------
   if (next.status === 'alive' && !next.isArrested && next.hr > 0) {
-    const target = rhythmHRTarget(next.rhythm, next.hr);
+    const target = rhythmHRTarget(next.rhythm, next.hr, next.baselineHr);
     if (Math.abs(next.hr - target) > 2) {
       next.hr = Math.round(next.hr + (target - next.hr) * 0.04);
     } else {
@@ -239,8 +239,8 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
   // --- BP drift toward target -----------------------------------------------
   if (next.status === 'alive' && !next.isArrested) {
     const isShock = next.rhythm === 'vfib' || next.rhythm === 'asystole' || next.rhythm === 'pea';
-    const targetSys = isShock ? 0 : 120;
-    const targetDia = isShock ? 0 : 75;
+    const targetSys = isShock ? 0 : (next.baselineBpSys ?? 120);
+    const targetDia = isShock ? 0 : (next.baselineBpDia ?? 75);
     if (next.bpSys > 0) {
       next.bpSys = Math.round(next.bpSys + (targetSys - next.bpSys) * 0.006);
       next.bpSys = clamp(jitter(next.bpSys, 1.5), 0, 260);

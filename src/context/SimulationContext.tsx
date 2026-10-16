@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { PatientState, ActionLog, Scenario, SimSession, ActiveEffect, AlarmLimits, AlarmPriority, ScriptedEvent, ScriptedTriggerEvent } from '../types';
-import { tickPatientState, applyMedicationEffect } from '../engine/physiologyEngine';
+import { tickPatientState, applyMedicationEffect, computeMAP } from '../engine/physiologyEngine';
 import { getMedById } from '../data/pharmacology';
 import { scaleDrugEffect, ageSensitivity } from '../engine/doseScaling';
 import { monitorAudio } from '../engine/monitorAudio';
@@ -52,6 +52,8 @@ interface SimContextValue {
   /** Call once the run's attempt is recorded, so it can't be recorded twice. */
   clearActiveGroupCase: () => void;
 }
+
+const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 const defaultState: PatientState = {
   hr: 78,
@@ -283,6 +285,16 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       ...defaultState,
       ...scenario.initialState,
     };
+    // Remember the patient's own baseline so vitals drift back to *their* normal.
+    initialState.baselineBpSys = initialState.bpSys > 0 ? initialState.bpSys : undefined;
+    initialState.baselineBpDia = initialState.bpDia > 0 ? initialState.bpDia : undefined;
+    // Keep the hemodynamic model consistent with the starting BP (MAP = CO × SVR / 80 + CVP),
+    // otherwise the engine slowly drags BP toward the default SVR's MAP.
+    if (scenario.initialState?.svr === undefined && initialState.bpSys > 0 && initialState.co > 0) {
+      const map0 = computeMAP(initialState.bpSys, initialState.bpDia);
+      initialState.svr = Math.round(clampN(((map0 - initialState.cvp) * 80) / initialState.co, 400, 3000));
+    }
+    initialState.baselineHr = initialState.hr > 0 && initialState.rhythm === 'nsr' ? initialState.hr : undefined;
 
     firedEventsRef.current = new Set();
     setPatientState(initialState);
