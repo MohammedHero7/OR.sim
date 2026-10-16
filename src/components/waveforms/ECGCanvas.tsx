@@ -208,13 +208,14 @@ export default function ECGCanvas({
       const kernels = kernelsFor(p.rhythm);
       let mv = ecgFromKernels(theta, kernels, p.stSegment * 0.10);
 
-      if (p.rhythm === 'afib') {
+      if (p.rhythm === 'afib' || p.rhythm === 'svt') {
+        // No visible P wave (afib: none; SVT: buried in the QRS/T)
         const dP = wrapPi(theta - PQRST_NORMAL[0].theta);
         const pContrib =
           PQRST_NORMAL[0].a *
           Math.exp(-(dP * dP) / (2 * PQRST_NORMAL[0].b * PQRST_NORMAL[0].b));
         mv -= pContrib;
-        mv +=
+        if (p.rhythm === 'afib') mv +=
           (Math.sin(t * 18) + Math.sin(t * 27 + 2) * 0.6 +
            noise(t * 60, 0.4)) * 0.015;
       }

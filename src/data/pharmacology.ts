@@ -352,11 +352,16 @@ export const MEDICATIONS: Medication[] = [
     duration: 3600,
     color: '#F0E68C',
     description: '5 mg / 10 mL',
-    effects: (state) => ({
-      tof: clamp(state.tof + 3, 0, 4),
-      isParalyzed: state.tof < 2,
-      hr: clamp(state.hr - 20, 35, 180),
-    }),
+    // Anticholinesterase only works once some twitches have returned (TOF >= 2);
+    // it cannot reverse a deep block.
+    effects: (state) => {
+      const canReverse = state.tof >= 2;
+      return {
+        tof: canReverse ? clamp(state.tof + 2, 0, 4) : state.tof,
+        isParalyzed: canReverse ? false : state.isParalyzed,
+        hr: clamp(state.hr - 20, 35, 180),
+      };
+    },
   },
   {
     id: 'glycopyrrolate',
@@ -381,7 +386,7 @@ export const MEDICATIONS: Medication[] = [
     effects: (state) => ({
       rr: clamp(state.rr + 10, 4, 40),
       isApneic: false,
-      bis: clamp(state.bis + 30, 0, 98),
+      bis: clamp(state.bis + 10, 0, 98),
     }),
   },
   {
@@ -534,7 +539,7 @@ export const MEDICATIONS: Medication[] = [
     color: '#4682B4',
     description: '150 mg / 3 mL',
     effects: (state) => ({
-      rhythm: state.rhythm === 'vt' || state.rhythm === 'vfib' ? ('nsr' as const) : state.rhythm,
+      rhythm: state.rhythm === 'vt' ? ('nsr' as const) : state.rhythm,
       hr: clamp(state.hr - 15, 40, 180),
     }),
   },
