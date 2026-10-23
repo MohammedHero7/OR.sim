@@ -83,9 +83,10 @@ export const MEDICATIONS: Medication[] = [
     color: '#E0E0E0',
     description: '20 mg / 10 mL',
     effects: (state) => ({
+      // Etomidate: hemodynamically neutral with minimal respiratory depression;
+      // causes myoclonus (shown via the twitching flag), not true apnea.
       bis: clamp(state.bis - 52, 38, 100),
       fasciculations: true,
-      isApneic: true,
     }),
   },
   {
@@ -596,7 +597,6 @@ export const MEDICATIONS: Medication[] = [
     color: '#AFEEEE',
     description: '5 g / 50 mL',
     effects: (state) => ({
-      hr: clamp(state.hr - 10, 40, 180),
       rhythm: state.rhythm === 'vt' ? ('nsr' as const) : state.rhythm,
       seizures: false,
     }),
