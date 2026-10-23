@@ -1,8 +1,10 @@
 import { useState, useRef } from 'react';
-import { Pill, ChevronDown, ChevronRight } from 'lucide-react';
+import { Pill, ChevronDown, ChevronRight, Plus, Check, X, Star } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 import { MEDICATIONS } from '../../data/pharmacology';
 import { MedCategory } from '../../types';
+import { useAuth } from '../../auth/AuthContext';
+import { usePreparedDrugs } from '../../lib/preparedDrugs';
 
 const CATEGORY_LABELS: Record<MedCategory, string> = {
   induction: 'Induction / Hypnotics',
@@ -40,9 +42,24 @@ interface SyringeButtonProps {
   category: MedCategory;
   dose: number;
   onAdminister: (medId: string, speed: 'fast' | 'slow', dose?: number) => void;
+  prepared: boolean;
+  // In the drawers this toggles the drug in/out of the prepared group; in the
+  // prepared group itself it removes it.
+  onTogglePrepared: (medId: string) => void;
+  inPreparedGroup?: boolean;
 }
 
-function SyringeButton({ medId, medName, doseLabel, category, dose, onAdminister }: SyringeButtonProps) {
+function SyringeButton({
+  medId,
+  medName,
+  doseLabel,
+  category,
+  dose,
+  onAdminister,
+  prepared,
+  onTogglePrepared,
+  inPreparedGroup,
+}: SyringeButtonProps) {
   const [progress, setProgress] = useState(0);
   const [isSlow, setIsSlow] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -87,9 +104,29 @@ function SyringeButton({ medId, medName, doseLabel, category, dose, onAdminister
           <div className="font-semibold text-xs leading-tight">{medName}</div>
           <div className="text-xs opacity-70 font-normal">{doseLabel}</div>
         </div>
-        {isSlow && (
-          <span className="text-xs bg-emerald-500 text-black px-1.5 rounded font-bold">SLOW</span>
-        )}
+        <div className="flex items-center gap-1">
+          {isSlow && (
+            <span className="text-xs bg-emerald-500 text-black px-1.5 rounded font-bold">SLOW</span>
+          )}
+          <button
+            onClick={() => onTogglePrepared(medId)}
+            title={
+              inPreparedGroup
+                ? 'Remove from your prepared drugs'
+                : prepared
+                  ? 'In your prepared drugs (click to remove)'
+                  : 'Add to your prepared drugs'
+            }
+            aria-label={inPreparedGroup || prepared ? `Remove ${medName} from prepared drugs` : `Add ${medName} to prepared drugs`}
+            className={`w-5 h-5 flex items-center justify-center rounded border transition-colors ${
+              prepared && !inPreparedGroup
+                ? 'bg-emerald-500 text-black border-emerald-400'
+                : 'border-white/20 text-current opacity-70 hover:opacity-100 hover:bg-white/10'
+            }`}
+          >
+            {inPreparedGroup ? <X size={12} /> : prepared ? <Check size={12} /> : <Plus size={12} />}
+          </button>
+        </div>
       </div>
       <button
         onMouseDown={handleDown}
@@ -133,6 +170,9 @@ const CATEGORY_ORDER: MedCategory[] = [
 
 export default function MedicationPanel() {
   const { administerMedication } = useSim();
+  const { user } = useAuth();
+  const prepared = usePreparedDrugs(user?.id);
+  const [preparedOpen, setPreparedOpen] = useState(true);
   const [dose, setDose] = useState(1);
   const [openCategories, setOpenCategories] = useState<Set<MedCategory>>(
     new Set(['induction', 'opioid', 'paralytic', 'vasopressor', 'emergency'])
@@ -154,6 +194,11 @@ export default function MedicationPanel() {
     cat,
     meds: MEDICATIONS.filter((m) => m.category === cat),
   }));
+
+  const preparedMeds = prepared.ids
+    .map((id) => MEDICATIONS.find((m) => m.id === id))
+    .filter((m): m is (typeof MEDICATIONS)[number] => !!m);
+  const preparedSet = new Set(prepared.ids);
 
   return (
     <div className="h-full flex flex-col bg-[#0A1212]">
@@ -177,6 +222,43 @@ export default function MedicationPanel() {
       </div>
 
       <div className="flex-1 overflow-y-auto or-scroll px-3 py-2 space-y-1.5">
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 overflow-hidden">
+          <button
+            onClick={() => setPreparedOpen((o) => !o)}
+            className="w-full flex items-center justify-between px-3 py-2 bg-emerald-500/[0.06] hover:bg-emerald-500/[0.1] transition-colors text-xs font-semibold text-emerald-200 uppercase tracking-wider"
+          >
+            <span className="flex items-center gap-1.5">
+              <Star size={12} />
+              Your Prepared Drugs
+              <span className="text-emerald-400/70 normal-case font-normal">({preparedMeds.length})</span>
+            </span>
+            {preparedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+          {preparedOpen &&
+            (preparedMeds.length === 0 ? (
+              <div className="px-3 py-3 text-xs text-gray-400 flex items-center gap-1.5">
+                Tap <Plus size={12} className="inline text-emerald-300" /> on any drug below to keep it here for quick access.
+              </div>
+            ) : (
+              <div className="p-2 grid grid-cols-2 gap-2">
+                {preparedMeds.map((med) => (
+                  <SyringeButton
+                    key={med.id}
+                    medId={med.id}
+                    medName={med.name}
+                    doseLabel={med.doseLabel}
+                    color={med.color}
+                    category={med.category}
+                    dose={dose}
+                    onAdminister={administerMedication}
+                    prepared
+                    inPreparedGroup
+                    onTogglePrepared={prepared.remove}
+                  />
+                ))}
+              </div>
+            ))}
+        </div>
         {grouped.map(({ cat, meds }) => (
           <div key={cat} className="rounded-lg border border-white/10 bg-white/[0.02] overflow-hidden">
             <button
@@ -198,6 +280,8 @@ export default function MedicationPanel() {
                     category={med.category}
                     dose={dose}
                     onAdminister={administerMedication}
+                    prepared={preparedSet.has(med.id)}
+                    onTogglePrepared={prepared.toggle}
                   />
                 ))}
               </div>
