@@ -671,7 +671,6 @@ export const MEDICATIONS: Medication[] = [
     description: '500 mL bag',
     effects: (state) => ({
       seizures: false,
-      hr: clamp(state.hr - 30, 40, 180),
       rhythm: state.rhythm === 'vt' ? ('nsr' as const) : state.rhythm,
     }),
   },
