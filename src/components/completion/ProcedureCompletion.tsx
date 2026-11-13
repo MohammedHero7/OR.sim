@@ -196,8 +196,8 @@ export default function ProcedureCompletion({ onContinue }: { onContinue: () => 
     }
 
     if (patientState.status !== 'alive') {
-      penalties.push({ label: 'Patient mortality', points: -25 });
-      score -= 25;
+      penalties.push({ label: 'Patient mortality', points: -100 });
+      score -= 100;
       warnings.push('Patient did not survive');
     }
 
