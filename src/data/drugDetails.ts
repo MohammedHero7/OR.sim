@@ -445,7 +445,7 @@ export const DRUG_DETAILS: Record<string, DrugDetail> = {
     sideEffects: ['Minimal histamine release at clinical doses', 'No significant CV effect', 'Slow onset'],
     complications: ['Laudanosine accumulation (CNS-stimulant) with very long infusions'],
     monitoring: ['TOF — esp. for ICU long infusions; aim for 1–2 twitches', 'BIS'],
-    pearls: ['Workhorse for organ-failure patients.', 'Discard cold; warming changes the cis-cis isomer ratio.'],
+    pearls: ['Workhorse for organ-failure patients.', 'Store refrigerated (2–8 °C); once removed to room temperature use within 21 days — potency degrades by Hofmann elimination.'],
   },
 
   // ─────────────── REVERSALS ─────────────────────────────────────────────

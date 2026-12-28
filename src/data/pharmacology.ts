@@ -84,8 +84,10 @@ export const MEDICATIONS: Medication[] = [
     description: '20 mg / 10 mL',
     effects: (state) => ({
       bis: clamp(state.bis - 52, 38, 100),
+      // Myoclonus is common; etomidate causes little respiratory depression,
+      // so it does not force apnoea (unlike propofol / opioid boluses).
       fasciculations: true,
-      isApneic: true,
+      rr: clamp(state.rr - 2, 4, 40),
     }),
   },
   {
