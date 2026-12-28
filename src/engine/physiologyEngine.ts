@@ -24,30 +24,8 @@ function jitter(v: number, spread: number): number {
 
 // Expire active effects past their duration window.
 function pruneEffects(state: PatientState, elapsedSeconds: number): PatientState {
-  if (!state.activeEffects.length && !state.airwayInterventions.length) return state;
-
-  let updated = state;
-
-  if (state.activeEffects.length) {
-    const kept = state.activeEffects.filter(
-      (e) => elapsedSeconds - e.startTime < e.duration
-    );
-    if (kept.length !== state.activeEffects.length) {
-      updated = { ...updated, activeEffects: kept };
-    }
-  }
-
-  // Airway interventions are one-time (no duration), so remove after they complete
-  if (state.airwayInterventions.length) {
-    const kept = state.airwayInterventions.filter(
-      (a) => elapsedSeconds - a.startTime < a.onset
-    );
-    if (kept.length !== state.airwayInterventions.length) {
-      updated = { ...updated, airwayInterventions: kept };
-    }
-  }
-
-  return updated;
+  const kept = state.activeEffects.filter((e) => elapsedSeconds - e.startTime < e.duration);
+  return kept.length === state.activeEffects.length ? state : { ...state, activeEffects: kept };
 }
 
 // Apply a partial target state with linear progress.
@@ -131,6 +109,11 @@ export function tickPatientState(state: PatientState, elapsedSeconds: number): P
 
     const progress = Math.min(1, elapsed / Math.max(1, intervention.onset));
     applyTargetState(next, state, intervention.targetState as Record<string, unknown>, progress);
+  }
+  // Finished ones go only after their last step is applied. Dropping them first
+  // meant one-second actions (mask, extubate, shock) never took effect at all.
+  if (next.airwayInterventions.length) {
+    next.airwayInterventions = next.airwayInterventions.filter((a) => elapsedSeconds - a.startTime < a.onset);
   }
 
   // --- Oxygenation / SpO2 dynamics ------------------------------------------
