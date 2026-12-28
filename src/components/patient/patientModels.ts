@@ -25,7 +25,10 @@ export const PATIENT_ID_RE = /^PT_(AM|AF|C)_(0|[1-9]\d*)$/;
 
 export const DEFAULT_PATIENT_ID = 'PT_AM_1';
 
-/** The model shipped before the PT_ naming; used until PT_ files are added. */
+/** Stands in until PT_AM_1 exists: it has the PT skeleton, so every animation works. */
+export const STAND_IN_PATIENT_ID = 'PT_AM_0';
+
+/** The model shipped before the PT_ naming; only used if no PT_ file loads. */
 export const LEGACY_MODEL_URL = '/patient/Patient.glb';
 
 export function patientModelUrl(id: string): string {
@@ -91,10 +94,10 @@ export function testPatientOverride(): string | null {
 }
 
 /**
- * URLs to try, best first: the requested model, then PT_AM_1, then the
- * legacy Patient.glb. Missing files are skipped by the loader.
+ * URLs to try, best first: the requested model, then PT_AM_1, then
+ * PT_AM_0, then the legacy Patient.glb. Missing files are skipped by the loader.
  */
 export function patientModelCandidates(id: string): string[] {
-  const urls = [patientModelUrl(parsePatientId(id)?.id ?? DEFAULT_PATIENT_ID), patientModelUrl(DEFAULT_PATIENT_ID), LEGACY_MODEL_URL];
+  const urls = [patientModelUrl(parsePatientId(id)?.id ?? DEFAULT_PATIENT_ID), patientModelUrl(DEFAULT_PATIENT_ID), patientModelUrl(STAND_IN_PATIENT_ID), LEGACY_MODEL_URL];
   return [...new Set(urls)];
 }

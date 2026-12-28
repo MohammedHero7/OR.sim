@@ -1,6 +1,10 @@
 /* Patient3D
  *
- * Drives the .glb baked animations from patient state:
+ * Models on the PT skeleton (PT_AM_0 and every patient with the same bones)
+ * are driven by animation/PTPatient.tsx: shared clips, equipment, clinicians'
+ * hands and camera views. See README.md in this folder.
+ *
+ * Everything below is for the older Patient.glb, driven by its baked clips:
  *
  *   • Breathing          → always plays (unless arrested), timeScale tracks
  *                          respiratoryRate. Bronchospasm halves amplitude.
@@ -56,6 +60,10 @@ import { useSim } from '../../context/SimulationContext';
 import type { PatientState } from '../../types';
 import { clinicalSkinFromPatient, type ClinicalSkinOptions } from './clinicalSkin';
 import { useClinicalSkin } from './useClinicalSkin';
+import PTPatient from './animation/PTPatient';
+import ViewButtons from './animation/ViewButtons';
+import type { ViewChoice } from './animation/ORStage';
+import { collectBones, isPtRig } from './animation/ptRig';
 import { LEGACY_MODEL_URL, patientModelCandidates, resolvePatientId, testPatientOverride } from './patientModels';
 
 // Local models (public/patient/*.glb) are preferred; the GitHub release is
@@ -78,7 +86,39 @@ const SKIN_OPTIONS: ClinicalSkinOptions = {};
 const isLegacyModel = (url: string) => url === LEGACY_MODEL_URL || url === FALLBACK_MODEL_URL;
 const PT_ENV_INTENSITY = 0.35;
 
-// ─── 3D mesh + animation driver ─────────────────────────────────────────────
+/** Loads the model, then picks the driver that suits its skeleton. */
+function PatientModel(props: { state: PatientState; elapsedSeconds: number; modelUrl: string; view: ViewChoice; onRig: (pt: boolean) => void }) {
+  const gltf = usePatientGltf(props.modelUrl);
+  const pt = useMemo(() => isPtRig(collectBones(gltf.scene)), [gltf]);
+  const { onRig } = props;
+  useEffect(() => onRig(pt), [onRig, pt]);
+  if (pt) return <PTPatientModel {...props} />;
+  return (
+    <>
+      <ambientLight intensity={0.6} />
+      <directionalLight position={[3, 4, 2]} intensity={0.9} />
+      <PatientMesh {...props} />
+      <Environment preset="studio" />
+    </>
+  );
+}
+
+function usePatientGltf(modelUrl: string) {
+  // The shipped model is meshopt-compressed (EXT_meshopt_compression);
+  // uncompressed models (e.g. the release fallback) load through the same path.
+  return useLoader(GLTFLoader, modelUrl, (loader) => {
+    (loader as GLTFLoader).setMeshoptDecoder(MeshoptDecoder);
+  });
+}
+
+/** Any patient on the PT skeleton: shared clips, equipment and camera views. */
+function PTPatientModel({ state, modelUrl, view }: { state: PatientState; modelUrl: string; view: ViewChoice }) {
+  const gltf = usePatientGltf(modelUrl);
+  useClinicalSkin(gltf.scene, clinicalSkinFromPatient(state), SKIN_OPTIONS);
+  return <PTPatient scene={gltf.scene} state={state} view={view} />;
+}
+
+// ─── Legacy model: mesh + baked-clip driver ─────────────────────────────────
 function PatientMesh({
   state,
   elapsedSeconds,
@@ -88,11 +128,7 @@ function PatientMesh({
   elapsedSeconds: number;
   modelUrl: string;
 }) {
-  // The shipped model is meshopt-compressed (EXT_meshopt_compression);
-  // uncompressed models (e.g. the release fallback) load through the same path.
-  const gltf = useLoader(GLTFLoader, modelUrl, (loader) => {
-    (loader as GLTFLoader).setMeshoptDecoder(MeshoptDecoder);
-  });
+  const gltf = usePatientGltf(modelUrl);
   const { set, size } = useThree();
   const { actions, names } = useAnimations(gltf.animations, gltf.scene);
 
@@ -122,11 +158,13 @@ function PatientMesh({
     const a = clips.breathing;
     if (!a) return;
 
-    if (state.isArrested) {
+    // No breath without a patient, bag or ventilator making it.
+    const apnoeic = (state.isApneic || state.rr <= 0) && !state.isVentilating && !state.isMasked;
+    if (state.isArrested || apnoeic) {
       a.fadeOut(0.4);
       return;
     }
-    if (!a.isRunning()) {
+    if (!a.isRunning() || a.getEffectiveWeight() < 0.05) {
       a.reset().setEffectiveWeight(1).fadeIn(0.4).play();
     }
     const rr = state.rr > 0 ? state.rr : (state.isIntubated ? 12 : 14);
@@ -135,7 +173,7 @@ function PatientMesh({
     const cycleSeconds = a.getClip().duration || 2;
     a.timeScale = Math.max(0.1, (rr / 60) * cycleSeconds);
     a.setEffectiveWeight(state.isBronchospasm ? 0.5 : 1);
-  }, [clips.breathing, state.isArrested, state.isBronchospasm, state.isIntubated, state.rr]);
+  }, [clips.breathing, state.isArrested, state.isApneic, state.isBronchospasm, state.isIntubated, state.isMasked, state.isVentilating, state.rr]);
 
   // ── (2) ClosingEye — forward to close, reversed to reopen ───────────────
   const eyesClosedRef = useRef(false);
@@ -188,8 +226,8 @@ function PatientMesh({
     }
   });
 
-  // PT_ models have physically based materials; the studio environment that
-  // suits the legacy model washes them out, so they take less of it.
+  // Physically based models are washed out by the studio light that suits the
+  // legacy one, so they take less of it.
   useEffect(() => {
     if (isLegacyModel(modelUrl)) return;
     gltf.scene.traverse((obj: any) => {
@@ -237,6 +275,9 @@ export default function Patient3D({ className, patientId }: { className?: string
   const testId = useMemo(() => testPatientOverride(), []);
   const id = patientId ?? testId ?? resolvePatientId(selectedScenario?.patientInfo);
   const [modelUrl, setModelUrl] = useState<string | null>(null);
+  const [view, setView] = useState<ViewChoice>('auto');
+  // Only PT patients have camera views; the older model brings its own camera.
+  const [hasViews, setHasViews] = useState(false);
 
   // Use the first local model the app actually ships. Dev servers answer
   // unknown paths with index.html, so a 200 alone isn't proof — check the
@@ -265,7 +306,8 @@ export default function Patient3D({ className, patientId }: { className?: string
   const skinHex = skinColor(s);
 
   return (
-    <div className={className} style={{ width: '100%', height: '100%' }}>
+    <div className={className} style={{ width: '100%', height: '100%', position: 'relative' }}>
+      {hasViews && <ViewButtons value={view} onChange={setView} className="absolute right-2 top-2 z-10" />}
       {modelUrl && (
         <ModelErrorBoundary
           key={modelUrl}
@@ -277,11 +319,8 @@ export default function Patient3D({ className, patientId }: { className?: string
           }}
         >
           <Canvas>
-            <ambientLight intensity={0.6} />
-            <directionalLight position={[3, 4, 2]} intensity={0.9} />
             <Suspense fallback={null}>
-              <PatientMesh state={s} elapsedSeconds={elapsedSeconds} modelUrl={modelUrl} />
-              <Environment preset="studio" />
+              <PatientModel state={s} elapsedSeconds={elapsedSeconds} modelUrl={modelUrl} view={view} onRig={setHasViews} />
             </Suspense>
           </Canvas>
         </ModelErrorBoundary>

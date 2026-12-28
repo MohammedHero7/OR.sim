@@ -594,7 +594,9 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
           break;
       }
 
-      if (Object.keys(patch).length > 0) {
+      // A shock that changes nothing is still a shock: the 3D patient reacts to it.
+      const isShock = action === 'defibrillate' || action === 'cardiovert';
+      if (Object.keys(patch).length > 0 || isShock) {
         const intervention = {
           id: crypto.randomUUID(),
           type: action,
