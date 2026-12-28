@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Wind, Heart, Zap, Brain, Radio, Thermometer, Droplet, Gauge } from 'lucide-react';
+import { BellRing, Flag, Heart, SlidersHorizontal } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 import { getRhythmLabel } from '../../engine/physiologyEngine';
+import { ActiveAlarm, AlarmSource, activeAlarms, highestPriority } from '../../engine/alarms';
 import LimitSetter from './LimitSetter';
 import ECGCanvas from '../waveforms/ECGCanvas';
 import SpO2Canvas from '../waveforms/SpO2Canvas';
@@ -17,32 +18,39 @@ interface ModuleSetup {
   glucose: boolean;
 }
 
-function useContainerWidth(): [React.RefObject<HTMLDivElement>, number] {
+type LimitKey = 'hr' | 'spo2' | 'etco2' | 'bpSys';
+type Priority = ActiveAlarm['priority'];
+
+function useContainerSize(): [React.RefObject<HTMLDivElement>, { w: number; h: number }] {
   const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(520);
+  const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setW(el.clientWidth);
+    measure();
     return () => ro.disconnect();
   }, []);
-  return [ref, w];
+  return [ref, size];
 }
 
+const alarmCls = (p?: Priority) => (p === 'high' ? 'alarm-high' : p === 'medium' ? 'alarm-medium' : '');
+
 export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: () => void }) {
-  const { 
-    patientState, 
-    nibpCycling, 
-    cycleNIBP, 
-    alarmLimits, 
-    setAlarmLimits, 
-    alarmPriority 
+  const {
+    patientState,
+    nibpCycling,
+    cycleNIBP,
+    alarmLimits,
+    setAlarmLimits,
+    isRunning,
   } = useSim();
   const s = patientState;
+  const pulseless = s.isArrested || s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea';
   // VF / asystole / PEA produce no arterial pulse, so pleth and ABP go flat.
-  const pulsatile = !s.isArrested && s.rhythm !== 'vfib' && s.rhythm !== 'asystole' && s.rhythm !== 'pea';
+  const pulsatile = !pulseless;
 
   // ── Waveform pathology, derived from the live patient state ──────────────
   const respRate = s.isVentilating ? s.ventRR : s.rr;
@@ -66,7 +74,7 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
   });
   const [showModuleMenu, setShowModuleMenu] = useState(false);
   const [pulseBeat, setPulseBeat] = useState(false);
-  const [editingLimit, setEditingLimit] = useState<string | null>(null);
+  const [editingLimit, setEditingLimit] = useState<LimitKey | null>(null);
 
   // Pulse heart-beat flash (driven by HR)
   useEffect(() => {
@@ -76,46 +84,64 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
     return () => clearInterval(id);
   }, [s.hr, s.isArrested]);
 
-  const isCritical = alarmPriority === 'high';
-  const isWarning = alarmPriority === 'medium';
+  const alarms = isRunning ? activeAlarms(s, alarmLimits) : [];
+  const priority = highestPriority(alarms);
+  const alarmFor = (...sources: AlarmSource[]) => alarms.find((a) => sources.includes(a.source))?.priority;
 
-  const headerBg = isCritical
-    ? 'bg-red-900/40 border-red-500'
-    : isWarning
-    ? 'bg-yellow-900/30 border-yellow-500'
-    : 'border-gray-700';
+  const bpText = s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '---/---';
+  const mapText = `MAP ${s.map > 0 ? Math.round(s.map) : '--'}`;
+  const agents = [
+    s.etSevoflurane > 0 && `Sevo ${s.etSevoflurane.toFixed(1)}%`,
+    s.etIsoflurane > 0 && `Iso ${s.etIsoflurane.toFixed(1)}%`,
+    s.etDesflurane > 0 && `Des ${s.etDesflurane.toFixed(1)}%`,
+    s.etN2O > 0 && `N₂O ${Math.round(s.etN2O)}%`,
+  ].filter(Boolean);
 
   return (
-    <div className="h-full bg-black flex flex-col font-mono text-white overflow-hidden relative">
-      {/* Header */}
-      <div className={`flex items-center justify-between px-3 py-1 border-b ${headerBg} bg-gray-900/60 flex-shrink-0`}>
-        <div className="flex items-center gap-2">
-          <div className={`w-2 h-2 rounded-full ${isCritical ? 'bg-red-500 animate-pulse' : isWarning ? 'bg-yellow-400 animate-pulse' : 'bg-green-500'}`} />
-          <span className="text-xs text-gray-400 uppercase tracking-widest">Patient Monitor</span>
-          <span className={`text-xs font-bold px-2 py-0.5 rounded ${isCritical ? 'bg-red-700 text-red-100 animate-pulse' : isWarning ? 'bg-yellow-700 text-yellow-100' : 'bg-green-900 text-green-400'}`}>
-            {isCritical ? '!!! CRITICAL !!!' : isWarning ? 'CAUTION' : 'STABLE'}
-          </span>
-          <span className="text-xs text-gray-500 hidden md:inline">Room 4 · Bed 1</span>
+    <div className="h-full bg-screen flex flex-col text-screen-text overflow-hidden relative">
+      {/* Alarm line — the one place that says what is wrong, in words */}
+      <div className="flex items-stretch justify-between gap-2 border-b border-screen-line bg-screen-panel flex-shrink-0 min-h-[40px]">
+        <div
+          className={`flex flex-1 min-w-0 items-center gap-2 px-3 text-sm ${alarmCls(priority === 'none' ? undefined : (priority as Priority))}`}
+          role="status"
+          aria-live={priority === 'high' ? 'assertive' : 'polite'}
+        >
+          {alarms.length > 0 ? (
+            <>
+              <BellRing size={16} className="flex-shrink-0" aria-hidden="true" />
+              <span className="font-bold truncate">{alarms[0].message}</span>
+              {alarms.length > 1 && (
+                <span
+                  className="flex-shrink-0 rounded bg-black/25 px-1.5 text-xs font-semibold leading-5 text-white"
+                  title={alarms.slice(1).map((a) => a.message).join('\n')}
+                >
+                  +{alarms.length - 1} more
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <span className={`h-2 w-2 rounded-full ${isRunning ? 'bg-ecg' : 'bg-screen-dim'}`} />
+              <span className="text-screen-dim">{isRunning ? 'No active alarms' : 'Simulation paused, alarms off'}</span>
+            </>
+          )}
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-gray-400">
-            FiO2 <span className="text-cyan-300 font-bold">{Math.round(s.fio2 * 100)}%</span>
-          </span>
-          <span className="text-xs text-gray-500">
-            T: <span className={`font-bold ${s.temp > 38.3 ? 'text-red-400' : s.temp < 35.5 ? 'text-blue-300' : 'text-gray-300'}`}>{s.temp.toFixed(1)}°C</span>
-          </span>
+        <div className="flex items-center gap-2 pr-2 flex-shrink-0">
           <button
             onClick={() => setShowModuleMenu(!showModuleMenu)}
-            className="text-xs text-gray-400 hover:text-white px-2 py-1 border border-gray-700 rounded hover:border-gray-500 transition-colors"
+            aria-expanded={showModuleMenu}
+            className="or-focus-light flex items-center gap-1.5 text-xs text-screen-text px-2.5 h-7 border border-screen-line rounded hover:bg-screen-line transition-colors"
           >
-            Modules
+            <SlidersHorizontal size={13} />
+            <span className="hidden sm:inline">Modules</span>
           </button>
           {onShowCompletion && (
             <button
               onClick={onShowCompletion}
-              className="text-xs text-white px-3 py-1 bg-blue-600 hover:bg-blue-500 rounded transition-colors"
+              className="or-focus-light flex items-center gap-1.5 text-xs font-semibold text-ink px-2.5 h-7 bg-white hover:bg-line rounded transition-colors"
             >
-              Complete
+              <Flag size={13} />
+              End case
             </button>
           )}
         </div>
@@ -123,97 +149,88 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
 
       {/* Module menu */}
       {showModuleMenu && (
-        <div className="absolute right-4 top-12 z-50 bg-gray-900 border border-gray-600 rounded-lg shadow-2xl p-3 w-56">
-          <p className="text-xs text-gray-400 mb-2 font-semibold uppercase">Optional Modules</p>
+        <div className="absolute right-2 top-11 z-50 bg-surface text-ink border border-line rounded-lg shadow-xl p-3 w-60">
+          <p className="text-sm mb-2 font-semibold">Show on monitor</p>
           {([
-            ['abp', 'ABP (Arterial Line)'],
-            ['bis', 'BIS (EEG)'],
-            ['tof', 'TOF (Nerve Stim)'],
-            ['vent', 'Ventilator Paws'],
-            ['temp', 'Core Temperature'],
-            ['glucose', 'POC Glucose'],
+            ['abp', 'Arterial line (ABP)'],
+            ['bis', 'BIS (processed EEG)'],
+            ['tof', 'Train-of-four'],
+            ['vent', 'Ventilator readings'],
+            ['temp', 'Core temperature'],
+            ['glucose', 'Blood glucose'],
           ] as const).map(([key, label]) => (
-            <label key={key} className="flex items-center gap-2 cursor-pointer py-1 hover:text-white text-gray-300 text-xs">
+            <label key={key} className="flex items-center gap-2 cursor-pointer py-1.5 text-sm text-ink-2 hover:text-ink">
               <input
                 type="checkbox"
                 checked={modules[key]}
                 onChange={() => setModules((prev) => ({ ...prev, [key]: !prev[key] }))}
-                className="accent-green-400"
+                className="accent-accent h-4 w-4"
               />
               {label}
             </label>
           ))}
-          <button onClick={() => setShowModuleMenu(false)} className="mt-2 text-xs text-gray-500 hover:text-gray-300 w-full text-right">Close</button>
+          <button onClick={() => setShowModuleMenu(false)} className="or-focus mt-2 text-sm font-medium text-accent hover:text-accent-dark">
+            Done
+          </button>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto">
-        {/* ECG */}
+      {/* Waveforms share whatever height there is, so no channel scrolls away */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
         <TraceRow
-          onClick={() => setEditingLimit('hr')}
-          icon={<Activity size={11} className="text-green-400" />}
+          color="text-ecg"
           label="ECG II"
-          labelColor="text-green-400"
-          numberColor={
-            s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea'
-              ? 'text-red-500 animate-pulse'
-              : s.hr < alarmLimits.hrLow || s.hr > alarmLimits.hrHigh
-              ? 'text-red-400 animate-pulse'
-              : 'text-green-400'
-          }
-          numberSize={46}
-          value={s.hr === 0 || s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea' ? '---' : s.hr}
+          note={getRhythmLabel(s.rhythm)}
+          noteAlarm={alarmFor('rhythm')}
+          noteWarn={s.rhythm !== 'nsr'}
+          extra={s.stSegment > 2 ? `ST +${s.stSegment} mm` : undefined}
+          name="HR"
           unit="bpm"
-          sub="HR"
-          accent={pulseBeat && s.hr > 0 ? <div className="w-1.5 h-1.5 rounded-full bg-green-400 shadow-[0_0_6px_#00ff41]" /> : null}
-          chips={[
-            {
-              label: getRhythmLabel(s.rhythm),
-              color:
-                s.rhythm === 'vfib' || s.rhythm === 'asystole' || s.rhythm === 'pea'
-                  ? 'bg-red-700 text-white animate-pulse'
-                  : s.rhythm !== 'nsr'
-                  ? 'bg-yellow-800 text-yellow-200'
-                  : 'text-green-600 bg-transparent',
-            },
-            ...(s.stSegment > 2 ? [{ label: `ST+${s.stSegment}mm`, color: 'bg-red-700 text-white animate-pulse' }] : []),
-          ]}
-          canvas={(w) => <ECGCanvas hr={s.hr} rhythm={s.rhythm} stSegment={s.stSegment} rr={respRate} width={w} height={78} />}
-          height={78}
+          limits={[alarmLimits.hrLow, alarmLimits.hrHigh]}
+          alarm={alarmFor('hr', 'rhythm')}
+          value={s.hr === 0 || pulseless ? '---' : s.hr}
+          icon={<Heart size={12} className={pulseBeat && s.hr > 0 && !pulseless ? 'opacity-100' : 'opacity-20'} fill="currentColor" />}
+          onEditLimits={() => setEditingLimit('hr')}
+          canvas={(w, h) => <ECGCanvas hr={s.hr} rhythm={s.rhythm} stSegment={s.stSegment} rr={respRate} width={w} height={h} />}
         />
-
-        {/* SpO2 */}
+        {modules.abp && (
+          <TraceRow
+            color="text-art"
+            label="ABP"
+            name="ABP"
+            unit="mmHg"
+            limits={[alarmLimits.bpSysLow, alarmLimits.bpSysHigh]}
+            alarm={alarmFor('bp')}
+            value={bpText}
+            small
+            sub={mapText}
+            onEditLimits={() => setEditingLimit('bpSys')}
+            canvas={(w, h) => <ABPCanvas bpSys={s.bpSys} bpDia={s.bpDia} hr={pulsatile ? s.hr : 0} rr={respRate} pathology={abpPathology} width={w} height={h} />}
+          />
+        )}
         <TraceRow
-          onClick={() => setEditingLimit('spo2')}
-          icon={<Heart size={11} className={pulseBeat ? 'text-cyan-200' : 'text-cyan-400'} />}
-          label="PLETH / SpO2"
-          labelColor="text-cyan-400"
-          numberColor={s.spo2 < alarmLimits.spo2Low ? 'text-red-500 animate-pulse' : 'text-cyan-400'}
-          numberSize={42}
-          value={s.spo2 < 1 ? '---' : Math.round(s.spo2)}
+          color="text-pleth"
+          label="Pleth"
+          name="SpO₂"
           unit="%"
-          sub={`pulse ${s.hr}`}
-          canvas={(w) => <SpO2Canvas spo2={s.spo2} hr={pulsatile ? s.hr : 0} isApneic={s.isApneic} rr={respRate} morphology={plethMorphology} ppvDepth={plethPpv} width={w} height={58} />}
-          height={58}
+          limits={[alarmLimits.spo2Low, null]}
+          alarm={alarmFor('spo2')}
+          value={s.spo2 < 1 ? '---' : Math.round(s.spo2)}
+          onEditLimits={() => setEditingLimit('spo2')}
+          canvas={(w, h) => <SpO2Canvas spo2={s.spo2} hr={pulsatile ? s.hr : 0} isApneic={s.isApneic} rr={respRate} morphology={plethMorphology} ppvDepth={plethPpv} width={w} height={h} />}
         />
-
-        {/* EtCO2 */}
         <TraceRow
-          onClick={() => setEditingLimit('etco2')}
-          icon={<Wind size={11} className="text-yellow-300" />}
-          label="CAPNO / EtCO2"
-          labelColor="text-yellow-300"
-          numberColor={s.etco2 < alarmLimits.etco2Low || s.etco2 > alarmLimits.etco2High ? 'text-red-400 animate-pulse' : 'text-yellow-300'}
-          numberSize={40}
-          value={s.etco2 === 0 ? '---' : Math.round(s.etco2)}
+          color="text-capno"
+          label="CO₂"
+          name="EtCO₂"
           unit="mmHg"
-          sub={`RR ${s.rr}`}
-          chips={[
-            ...(s.etco2 > alarmLimits.etco2High ? [{ label: 'HIGH', color: 'bg-red-700 text-white animate-pulse' }] : []),
-            ...(s.etco2 < alarmLimits.etco2Low && s.etco2 > 0 ? [{ label: 'LOW', color: 'bg-red-700 text-white animate-pulse' }] : []),
-            ...(s.isBronchospasm ? [{ label: 'BRONCHOSPASM', color: 'bg-red-700 text-white animate-pulse' }] : []),
-          ]}
-          canvas={(w) => (
+          extra={s.isBronchospasm ? 'Bronchospasm' : undefined}
+          limits={[alarmLimits.etco2Low, alarmLimits.etco2High]}
+          alarm={alarmFor('etco2')}
+          value={s.etco2 === 0 ? '---' : Math.round(s.etco2)}
+          sub={`RR ${Math.round(s.rr)}`}
+          onEditLimits={() => setEditingLimit('etco2')}
+          canvas={(w, h) => (
             <EtCO2Canvas
               etco2={s.etco2}
               rr={s.rr}
@@ -224,222 +241,154 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
               pathology={capnoPathology}
               hr={s.hr}
               width={w}
-              height={58}
+              height={h}
             />
           )}
-          height={58}
         />
+      </div>
 
-        {/* NIBP */}
-        <div 
-          className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2 cursor-pointer hover:bg-white/5 transition-colors"
-          onClick={() => setEditingLimit('bpSys')}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Radio size={11} className="text-gray-300" />
-              <span className="text-gray-400 text-xs font-bold tracking-widest">NIBP</span>
-              {nibpCycling && <span className="text-xs text-gray-500 animate-pulse">cycling...</span>}
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="text-right">
-                <div className={`font-black leading-none tabular-nums ${ (s.bpSys < alarmLimits.bpSysLow && s.bpSys > 0) || s.bpSys > alarmLimits.bpSysHigh ? 'text-red-400 animate-pulse' : 'text-white'}`}
-                  style={{ fontSize: 30 }}>
-                  {s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '---/---'}
-                </div>
-                <div className="text-gray-500 text-xs">(MAP {s.map > 0 ? Math.round(s.map) : '--'})</div>
-              </div>
-              <button
-                onClick={(e) => { e.stopPropagation(); cycleNIBP(); }}
-                disabled={nibpCycling}
-                className="text-xs px-2 py-1 border border-gray-600 text-gray-400 rounded hover:border-gray-400 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Cycle
-              </button>
-            </div>
+      {/* Numbers without a waveform */}
+      <div className="flex-shrink-0 flex flex-wrap gap-px bg-screen-line border-t border-screen-line">
+        <Tile label="NIBP" unit="mmHg" className="flex-[2_1_190px]">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingLimit('bpSys')}
+              title="Set alarm limits"
+              className={`or-focus-light rounded px-1 -mx-1 font-monitor text-[26px] leading-8 ${alarmCls(alarmFor('bp')) || 'text-white'}`}
+            >
+              {bpText}
+            </button>
+            <span className="text-xs text-screen-dim whitespace-nowrap">{mapText}</span>
+            <button
+              onClick={cycleNIBP}
+              disabled={nibpCycling}
+              className="or-focus-light text-xs px-2 h-7 border border-screen-line text-screen-text rounded hover:bg-screen-line transition-colors disabled:opacity-60 disabled:cursor-wait"
+            >
+              {nibpCycling ? 'Measuring' : 'Measure'}
+            </button>
           </div>
-        </div>
+        </Tile>
 
-        {/* ABP (optional) */}
-        {modules.abp && (
-          <TraceRow
-            icon={<Zap size={11} className="text-red-400" />}
-            label="ART / ABP"
-            labelColor="text-red-400"
-            numberColor="text-red-400"
-            numberSize={24}
-            value={s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '---'}
-            unit="mmHg"
-            sub={`MAP ${s.map > 0 ? Math.round(s.map) : '--'}`}
-            canvas={(w) => <ABPCanvas bpSys={s.bpSys} bpDia={s.bpDia} hr={pulsatile ? s.hr : 0} rr={respRate} pathology={abpPathology} width={w} height={52} />}
-            height={52}
-          />
+        {modules.temp && (
+          <Tile label="Temp" unit="°C" className="flex-[1_1_84px]">
+            <span className={`font-monitor text-[26px] leading-8 ${s.temp > 38.3 ? 'text-art' : s.temp < 35.5 ? 'text-pleth' : 'text-white'}`}>
+              {s.temp.toFixed(1)}
+            </span>
+          </Tile>
         )}
 
-        {/* BIS */}
         {modules.bis && (
-          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Brain size={11} className="text-white" />
-                <span className="text-gray-300 text-xs font-bold tracking-widest">BIS</span>
-                <span className="text-xs text-gray-500">
-                  {s.bis <= 40 ? 'Deep GA' : s.bis <= 60 ? 'General Anesthesia' : s.bis <= 80 ? 'Light Sedation' : 'Awake'}
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="w-32 bg-gray-800 rounded-full h-2">
-                  <div
-                    className="h-2 rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.max(0, Math.min(100, s.bis))}%`,
-                      background: s.bis < 40 ? '#6b7280' : s.bis <= 60 ? '#22c55e' : s.bis <= 80 ? '#eab308' : '#ef4444',
-                    }}
-                  />
-                </div>
-                <span className={`font-black text-2xl tabular-nums ${s.bis < 40 ? 'text-gray-400' : s.bis <= 60 ? 'text-white' : 'text-yellow-400'}`}>
-                  {Math.round(s.bis)}
-                </span>
+          <Tile
+            label="BIS"
+            unit={s.bis <= 40 ? 'Deep' : s.bis <= 60 ? 'General anaesthesia' : s.bis <= 80 ? 'Light' : 'Awake'}
+            className="flex-[1_1_120px]"
+          >
+            <div className="flex items-center gap-2">
+              <span className="font-monitor text-[26px] leading-8 text-white">{Math.round(s.bis)}</span>
+              {/* 40-60 is the target band for general anaesthesia */}
+              <div className="relative h-1.5 flex-1 min-w-[40px] rounded-full bg-screen-line" aria-hidden="true">
+                <div className="absolute inset-y-0 left-[40%] w-[20%] rounded-full bg-ecg/60" />
+                <div
+                  className="absolute -top-1 h-3.5 w-0.5 bg-white transition-all duration-500"
+                  style={{ left: `${Math.max(0, Math.min(100, s.bis))}%` }}
+                />
               </div>
             </div>
-          </div>
+          </Tile>
         )}
 
         {/* TOF — twitch bars sized by tofRatio when nondepolarizing (fade pattern);
-                  uniform height when depolarizing (no fade) */}
+            uniform height when depolarizing (no fade) */}
         {modules.tof && (
-          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold tracking-widest" style={{ color: '#c084fc' }}>TOF</span>
-                <span className="text-xs text-gray-500">Train-of-Four</span>
-                {s.nmbType === 'depolarizing' && (
-                  <span className="text-xs px-1.5 rounded bg-green-900 text-green-300 font-bold">DEPOL · NO FADE</span>
-                )}
-                {s.nmbType === 'nondepolarizing' && (
-                  <span className="text-xs px-1.5 rounded bg-purple-900 text-purple-200 font-bold">
-                    NONDEPOL · FADE {Math.round(s.tofRatio * 100)}%
-                  </span>
-                )}
-              </div>
-              <div className="flex items-end gap-1.5">
+          <Tile
+            label="TOF"
+            unit={
+              s.nmbType === 'depolarizing' ? 'Depolarizing, no fade'
+                : s.nmbType === 'nondepolarizing' ? `Ratio ${Math.round(s.tofRatio * 100)}%`
+                  : ''
+            }
+            className="flex-[1_1_130px]"
+          >
+            <div className="flex items-end gap-2">
+              <span className="font-monitor text-[26px] leading-8 text-white">{s.tof}/4</span>
+              <div className="flex items-end gap-1 pb-1" aria-hidden="true">
                 {[0, 1, 2, 3].map((i) => {
                   const present = i < s.tof;
-                  // For nondepolarizing block, each successive twitch fades; for
-                  // depolarizing block, all twitches are equal height.
                   const fadeFactor = s.nmbType === 'nondepolarizing'
                     ? Math.max(0.25, 1 - (i / 3) * (1 - s.tofRatio))
                     : 1;
-                  const heightPx = present ? Math.round(28 * fadeFactor) : 6;
                   return (
                     <div
                       key={i}
-                      className="w-5 rounded transition-all duration-300"
-                      style={{
-                        height: `${heightPx}px`,
-                        background: present ? '#c084fc' : '#1f1f2e',
-                        border: '1px solid',
-                        borderColor: present ? '#c084fc' : '#3f3f5e',
-                        boxShadow: present ? '0 0 8px #c084fc' : 'none',
-                      }}
+                      className={`w-2 rounded-sm transition-all duration-300 ${present ? 'bg-white' : 'bg-screen-line'}`}
+                      style={{ height: present ? Math.round(22 * fadeFactor) : 4 }}
                     />
                   );
                 })}
-                <span style={{ color: '#c084fc' }} className="font-black text-lg ml-1 tabular-nums">{s.tof}/4</span>
               </div>
             </div>
-          </div>
+          </Tile>
         )}
 
-        {/* Ventilator */}
-        {modules.vent && (s.isIntubated || s.isVentilating) && (
-          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <Gauge size={11} className="text-sky-300" />
-                <span className="text-sky-300 text-xs font-bold tracking-widest">VENT</span>
-                <span className="text-xs text-gray-500">
-                  {s.isVentilating
-                    ? `${s.ventMode} · ${s.ventMode === 'VC' ? `TV ${s.ventTV} mL` : `Pinsp ${s.ventPinsp}`} · RR ${s.ventRR} · PEEP ${s.ventPEEP} · I:E 1:${s.ventIE}`
-                    : 'Standby'}
-                </span>
-              </div>
-              <div className="flex items-center gap-3 text-xs">
-                <Stat label="PIP" value={`${Math.round(s.peakPressure)}`} unit="cm H2O" alert={s.peakPressure > 35} />
-                <Stat label="FiO2" value={`${Math.round(s.fio2 * 100)}`} unit="%" />
-                <Stat label="RR" value={`${Math.round(s.rr)}`} unit="/min" />
-              </div>
-            </div>
-            {/* Inhalation agent end-tidal % display */}
-            {(s.etSevoflurane > 0 || s.etIsoflurane > 0 || s.etDesflurane > 0 || s.etN2O > 0) && (
-              <div className="flex items-center gap-3 mt-1 text-xs text-emerald-300">
-                <span className="text-gray-500 tracking-widest">ET-AGENT</span>
-                {s.etSevoflurane > 0 && <span>Sevo {s.etSevoflurane.toFixed(1)}%</span>}
-                {s.etIsoflurane > 0 && <span>Iso {s.etIsoflurane.toFixed(1)}%</span>}
-                {s.etDesflurane > 0 && <span>Des {s.etDesflurane.toFixed(1)}%</span>}
-                {s.etN2O > 0 && <span>N₂O {Math.round(s.etN2O)}%</span>}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Temperature */}
-        {modules.temp && (
-          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Thermometer size={11} className={s.temp > 38.3 ? 'text-red-400' : s.temp < 35.5 ? 'text-sky-300' : 'text-gray-300'} />
-                <span className="text-gray-300 text-xs font-bold tracking-widest">TEMP (core)</span>
-              </div>
-              <span className={`font-black text-2xl tabular-nums ${s.temp > 38.3 ? 'text-red-400 animate-pulse' : s.temp < 35.5 ? 'text-sky-300' : 'text-gray-100'}`}>
-                {s.temp.toFixed(1)}°C
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Glucose */}
         {modules.glucose && (
-          <div className="flex-shrink-0 border-b border-gray-800/60 px-3 py-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Droplet size={11} className="text-pink-300" />
-                <span className="text-gray-300 text-xs font-bold tracking-widest">GLUC</span>
-              </div>
-              <span className={`font-black text-2xl tabular-nums ${s.glucose < 70 || s.glucose > 200 ? 'text-yellow-400' : 'text-pink-200'}`}>
-                {s.glucose} <span className="text-xs text-gray-500">mg/dL</span>
-              </span>
+          <Tile label="Glucose" unit="mg/dL" className="flex-[1_1_84px]">
+            <span className={`font-monitor text-[26px] leading-8 ${s.glucose < 70 || s.glucose > 200 ? 'text-capno' : 'text-white'}`}>
+              {Math.round(s.glucose)}
+            </span>
+          </Tile>
+        )}
+
+        {modules.vent && (
+          <Tile
+            label={s.isVentilating ? `Vent ${s.ventMode}` : 'FiO₂'}
+            unit={agents.length ? agents.join('  ') : s.isVentilating ? `RR ${s.ventRR}  PEEP ${s.ventPEEP}  I:E 1:${s.ventIE}` : ''}
+            className="flex-[1.4_1_120px]"
+          >
+            <div className="flex items-baseline gap-3 leading-8">
+              <span className="font-monitor text-[26px] text-white">{Math.round(s.fio2 * 100)}<span className="text-xs text-screen-dim">%</span></span>
+              {(s.isIntubated || s.isVentilating) && (
+                <span className={`text-xs whitespace-nowrap ${s.peakPressure > 35 ? 'text-art font-bold' : 'text-screen-text'}`}>
+                  PIP {Math.round(s.peakPressure)} cmH₂O
+                </span>
+              )}
             </div>
-          </div>
+          </Tile>
         )}
       </div>
 
-      {/* Status bar */}
-      <div className="flex-shrink-0 px-3 py-2 bg-gray-900/80 border-t border-gray-800 flex items-center gap-2 flex-wrap">
-        <StatusBadge label="Airway" value={s.isIntubated ? 'INTUBATED' : s.isMasked ? 'MASK' : 'NATURAL'} color={s.isIntubated ? 'green' : s.isMasked ? 'blue' : 'gray'} />
-        <StatusBadge label="" value={s.isVentilating ? 'VENTILATED' : s.isApneic ? 'APNEIC' : `RR ${s.rr}`} color={s.isVentilating ? 'green' : s.isApneic ? 'red' : 'gray'} />
-        <StatusBadge label="NMB" value={s.isParalyzed ? 'PARALYZED' : 'INTACT'} color={s.isParalyzed ? 'yellow' : 'gray'} />
-        {s.preoxygenated && <StatusBadge label="" value="PRE-OX" color="blue" />}
-        {s.fasciculations && <StatusBadge label="" value="FASC" color="orange" />}
-        {s.seizures && <StatusBadge label="" value="SEIZURE" color="red" />}
-        {s.sweating && <StatusBadge label="" value="DIAPHORETIC" color="orange" />}
-        {s.isBronchospasm && <StatusBadge label="" value="BRONCHO" color="red" />}
-        {s.isLaryngospasm && <StatusBadge label="" value="LARYNGOSPASM" color="red" />}
-        {s.status === 'dead' && <StatusBadge label="" value="DEATH" color="red" />}
+      {/* Patient status */}
+      <div className="flex-shrink-0 px-3 py-1.5 bg-screen-panel border-t border-screen-line flex items-center gap-x-4 gap-y-1 flex-wrap text-xs">
+        <Status label="Airway" value={s.isIntubated ? 'Intubated' : s.isMasked ? 'Mask' : 'Natural'} />
+        <Status
+          label="Breathing"
+          value={s.isVentilating ? 'Ventilated' : s.isApneic ? 'Apnoeic' : 'Spontaneous'}
+          tone={!s.isVentilating && s.isApneic ? 'bad' : undefined}
+        />
+        <Status label="Relaxation" value={s.isParalyzed ? 'Paralysed' : 'None'} tone={s.isParalyzed ? 'warn' : undefined} />
+        {s.preoxygenated && <Status label="" value="Pre-oxygenated" />}
+        {s.fasciculations && <Status label="" value="Fasciculations" tone="warn" />}
+        {s.sweating && <Status label="" value="Diaphoretic" tone="warn" />}
+        {s.seizures && <Status label="" value="Seizure" tone="bad" />}
+        {s.isBronchospasm && <Status label="" value="Bronchospasm" tone="bad" />}
+        {s.isLaryngospasm && <Status label="" value="Laryngospasm" tone="bad" />}
+        {s.status === 'dead' && <Status label="" value="Deceased" tone="bad" />}
       </div>
 
-      {/* Limit Setters */}
+      {/* Limit setters */}
       {editingLimit === 'hr' && (
-        <LimitSetter 
-          label="Heart Rate" 
+        <LimitSetter
+          label="Heart rate"
+          unit="bpm"
           low={alarmLimits.hrLow} high={alarmLimits.hrHigh}
           onClose={() => setEditingLimit(null)}
           onSave={(l, h) => setAlarmLimits({ hrLow: l, hrHigh: h })}
         />
       )}
       {editingLimit === 'spo2' && (
-        <LimitSetter 
-          label="SpO2" 
+        <LimitSetter
+          label="SpO₂"
+          unit="%"
           low={alarmLimits.spo2Low} high={100} noHigh
           onClose={() => setEditingLimit(null)}
           onSave={(l) => setAlarmLimits({ spo2Low: l })}
@@ -447,16 +396,18 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
         />
       )}
       {editingLimit === 'etco2' && (
-        <LimitSetter 
-          label="EtCO2" 
+        <LimitSetter
+          label="EtCO₂"
+          unit="mmHg"
           low={alarmLimits.etco2Low} high={alarmLimits.etco2High}
           onClose={() => setEditingLimit(null)}
           onSave={(l, h) => setAlarmLimits({ etco2Low: l, etco2High: h })}
         />
       )}
       {editingLimit === 'bpSys' && (
-        <LimitSetter 
-          label="BP Systolic" 
+        <LimitSetter
+          label="Systolic BP"
+          unit="mmHg"
           low={alarmLimits.bpSysLow} high={alarmLimits.bpSysHigh}
           onClose={() => setEditingLimit(null)}
           onSave={(l, h) => setAlarmLimits({ bpSysLow: l, bpSysHigh: h })}
@@ -466,75 +417,86 @@ export default function VitalMonitor({ onShowCompletion }: { onShowCompletion?: 
   );
 }
 
+/** One channel: its waveform, and its number in the same colour beside it. */
 function TraceRow({
-  icon, label, labelColor, numberColor, numberSize, value, unit, sub, chips, canvas, accent, height, onClick,
+  color, label, note, noteAlarm, noteWarn, extra, name, unit, limits, alarm, value, small, sub, icon, canvas, onEditLimits,
 }: {
-  icon: React.ReactNode;
+  color: string;
   label: string;
-  labelColor: string;
-  numberColor: string;
-  numberSize: number;
-  value: React.ReactNode;
+  note?: string;
+  noteAlarm?: Priority;
+  noteWarn?: boolean;
+  extra?: string;
+  name: string;
   unit: string;
+  limits: [number, number | null];
+  alarm?: Priority;
+  value: React.ReactNode;
+  small?: boolean;
   sub?: string;
-  chips?: { label: string; color: string }[];
-  accent?: React.ReactNode;
-  canvas: (width: number) => React.ReactNode;
-  height: number;
-  onClick?: () => void;
+  icon?: React.ReactNode;
+  canvas: (width: number, height: number) => React.ReactNode;
+  onEditLimits: () => void;
 }) {
-  const [ref, w] = useContainerWidth();
+  const [ref, { w, h }] = useContainerSize();
   return (
-    <div 
-      className={`flex-shrink-0 border-b border-gray-800/60 ${onClick ? 'cursor-pointer hover:bg-white/5 transition-colors' : ''}`}
-      onClick={onClick}
-    >
-      <div className="flex items-stretch">
-        <div ref={ref} className="flex-1 px-2 pt-1 pb-0 min-w-0">
-          <div className="flex items-center gap-1 mb-0.5 flex-wrap">
-            {icon}
-            <span className={`${labelColor} text-xs font-bold tracking-widest`}>{label}</span>
-            {chips?.map((c, i) => (
-              <span key={i} className={`text-xs px-1.5 rounded font-bold ${c.color}`}>{c.label}</span>
-            ))}
-            {accent && <span className="ml-auto">{accent}</span>}
-          </div>
-          <div style={{ height }}>{canvas(w || 520)}</div>
-        </div>
-        <div className="w-28 flex flex-col items-end justify-center pr-3 gap-0.5 flex-shrink-0">
-          <span className={`font-black leading-none tabular-nums ${numberColor}`} style={{ fontSize: numberSize }}>
-            {value}
-          </span>
-          <span className={`${labelColor} opacity-60 text-xs`}>{unit}</span>
-          {sub && <span className={`${labelColor} opacity-50 text-xs`}>{sub}</span>}
+    <div className={`flex-1 min-h-[66px] flex items-stretch border-b border-screen-line last:border-b-0 ${color}`}>
+      <div className="relative flex-1 min-w-0">
+        <div ref={ref} className="absolute inset-0 overflow-hidden">{w > 0 && h > 0 && canvas(w, h)}</div>
+        <div className="absolute left-1 top-0.5 flex items-center gap-2 text-xs font-semibold">
+          <span className="rounded bg-screen/80 px-1 leading-5">{label}</span>
+          {note && (
+            <span className={`rounded px-1.5 leading-5 ${noteAlarm ? alarmCls(noteAlarm) : noteWarn ? 'bg-capno text-screen' : 'font-normal bg-screen/80'}`}>
+              {note}
+            </span>
+          )}
+          {extra && <span className="rounded px-1.5 leading-5 bg-alarm-high text-white">{extra}</span>}
         </div>
       </div>
+      <button
+        type="button"
+        onClick={onEditLimits}
+        title={`Set ${name} alarm limits`}
+        aria-label={`${name} ${value} ${unit}. Set alarm limits`}
+        className={`or-focus-light w-[132px] sm:w-[168px] flex-shrink-0 flex flex-col justify-between border-l border-screen-line px-2.5 py-1 text-left hover:brightness-125 ${alarmCls(alarm)}`}
+      >
+        <span className="flex w-full items-center justify-between text-xs leading-4">
+          <span className="flex items-center gap-1 font-semibold">{name} {icon}</span>
+          <span className="font-normal opacity-80">{unit}</span>
+        </span>
+        <span className="flex w-full items-end justify-between">
+          <span className="flex flex-col text-[11px] leading-[13px] opacity-80 tabular-nums">
+            {sub && <span className="font-semibold whitespace-nowrap">{sub}</span>}
+            {limits[1] !== null && !sub && <span>{limits[1]}</span>}
+            {!sub && <span>{limits[0]}</span>}
+            {sub && <span className={small ? 'hidden sm:inline' : 'whitespace-nowrap'}>{limits[0]}–{limits[1]}</span>}
+          </span>
+          <span className={`font-monitor leading-none ${small ? 'text-[22px] sm:text-[30px]' : 'text-[40px] sm:text-[44px]'}`}>{value}</span>
+        </span>
+      </button>
     </div>
   );
 }
 
-function Stat({ label, value, unit, alert }: { label: string; value: string; unit: string; alert?: boolean }) {
+function Tile({ label, unit, className = '', children }: { label: string; unit?: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-baseline gap-1">
-      <span className="text-gray-500">{label}</span>
-      <span className={`font-bold tabular-nums ${alert ? 'text-red-400 animate-pulse' : 'text-sky-200'}`}>{value}</span>
-      <span className="text-gray-500">{unit}</span>
+    <div className={`bg-screen px-3 py-1.5 min-w-0 ${className}`}>
+      <div className="flex justify-between gap-2 text-xs text-screen-dim leading-4">
+        <span className="font-semibold text-screen-text whitespace-nowrap">{label}</span>
+        <span className="truncate">{unit}</span>
+      </div>
+      {children}
     </div>
   );
 }
 
-function StatusBadge({ label, value, color }: { label: string; value: string; color: string }) {
-  const colorMap: Record<string, string> = {
-    green: 'text-green-400 border-green-800 bg-green-950/60',
-    red: 'text-red-400 border-red-800 bg-red-950/60 animate-pulse',
-    yellow: 'text-yellow-400 border-yellow-800 bg-yellow-950/60',
-    blue: 'text-blue-400 border-blue-800 bg-blue-950/60',
-    gray: 'text-gray-400 border-gray-700 bg-gray-900/60',
-    orange: 'text-orange-400 border-orange-800 bg-orange-950/60',
-  };
+function Status({ label, value, tone }: { label: string; value: string; tone?: 'warn' | 'bad' }) {
   return (
-    <div className={`text-xs px-2 py-0.5 border rounded ${colorMap[color]}`}>
-      {label && <span className="text-gray-500 mr-1">{label}:</span>}{value}
-    </div>
+    <span className="whitespace-nowrap">
+      {label && <span className="text-screen-dim mr-1.5">{label}</span>}
+      <span className={tone === 'bad' ? 'rounded bg-alarm-high px-1.5 py-0.5 font-semibold text-white' : tone === 'warn' ? 'font-semibold text-capno' : 'font-medium text-screen-text'}>
+        {value}
+      </span>
+    </span>
   );
 }

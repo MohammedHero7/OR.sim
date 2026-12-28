@@ -42,7 +42,7 @@ interface ABPCanvasProps {
   height?: number;
 }
 
-const COLOR = '#FF5252';
+const COLOR = '#FF6B6B';
 const GRID  = 'rgba(255,82,82,0.07)';
 
 const PX_PER_MM    = 4;

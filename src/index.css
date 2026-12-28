@@ -24,6 +24,14 @@ body {
     letter-spacing: -0.02em;
   }
 
+  /* Monitor numerals: fixed width, so a changing value doesn't jump about */
+  .font-monitor {
+    font-family: 'Archivo', 'Inter', system-ui, sans-serif;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
   /* Sweeping monitor trace — used on scenario cards */
   .or-trace {
     stroke-dasharray: 160 80;
@@ -42,36 +50,56 @@ body {
   }
 
   .or-focus:focus-visible {
-    outline: 2px solid #2FE08A;
+    outline: 2px solid #0A6C7D;
     outline-offset: 2px;
+  }
+
+  /* Same ring for controls that sit on the dark monitor */
+  .or-focus-light:focus-visible {
+    outline: 2px solid #FFFFFF;
+    outline-offset: 1px;
   }
 
   .or-scroll::-webkit-scrollbar { width: 10px; }
   .or-scroll::-webkit-scrollbar-track { background: transparent; }
   .or-scroll::-webkit-scrollbar-thumb {
-    background: rgba(148, 196, 189, 0.18);
+    background: #AFC0C7;
     border-radius: 5px;
-    border: 2px solid #0A1212;
+    border: 2px solid transparent;
+    background-clip: padding-box;
   }
 
-  .monitor-scanlines {
-    position: relative;
-    overflow: hidden;
+  /* Faint chart-paper grid behind the case-card traces */
+  .chart-paper {
+    background-image:
+      linear-gradient(rgba(16, 38, 47, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16, 38, 47, 0.06) 1px, transparent 1px);
+    background-size: 9px 9px;
   }
-  
-  .monitor-scanlines::after {
-    content: " ";
-    display: block;
-    position: absolute;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    right: 0;
-    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02));
-    z-index: 5;
-    background-size: 100% 3px, 3px 100%;
-    pointer-events: none;
-    opacity: 0.3;
+
+  /* Alarm flashing at the rates used on patient monitors (IEC 60601-1-8:
+     high priority 1.4-2.8 Hz, medium 0.4-0.8 Hz). Only the background dims,
+     so the number stays readable through the whole cycle. */
+  .alarm-high {
+    background-color: #E5202F;
+    color: #FFFFFF;
+    animation: alarm-high 0.5s steps(1, end) infinite;
+  }
+  .alarm-medium {
+    background-color: #FFD21F;
+    color: #161200;
+    animation: alarm-medium 1.6s steps(1, end) infinite;
+  }
+  @keyframes alarm-high {
+    0%, 100% { background-color: #E5202F; }
+    50% { background-color: #8E0F1A; }
+  }
+  @keyframes alarm-medium {
+    0%, 100% { background-color: #FFD21F; }
+    50% { background-color: #C79E00; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .alarm-high, .alarm-medium { animation: none; }
   }
 
   .no-scrollbar::-webkit-scrollbar {
@@ -83,7 +111,7 @@ body {
   }
 
   /* ---------------------------------------------------------------------
-   * or-slider — dark HUD-styled range input. Set --accent (hex) and
+   * or-slider — range input. Set --accent (hex) and
    * --fill (0%-100%, the filled portion) inline per-instance.
    * ------------------------------------------------------------------- */
   .or-slider {
@@ -94,10 +122,10 @@ body {
     border-radius: 999px;
     background: linear-gradient(
       to right,
-      var(--accent, #2FE08A) 0%,
-      var(--accent, #2FE08A) var(--fill, 50%),
-      rgba(255, 255, 255, 0.09) var(--fill, 50%),
-      rgba(255, 255, 255, 0.09) 100%
+      var(--accent, #0A6C7D) 0%,
+      var(--accent, #0A6C7D) var(--fill, 50%),
+      #D3DEE2 var(--fill, 50%),
+      #D3DEE2 100%
     );
     outline: none;
     cursor: pointer;
@@ -109,9 +137,9 @@ body {
     width: 15px;
     height: 15px;
     border-radius: 50%;
-    background: #f4fdf9;
-    border: 2px solid var(--accent, #2FE08A);
-    box-shadow: 0 0 7px var(--accent, #2FE08A), 0 1px 2px rgba(0, 0, 0, 0.6);
+    background: #FFFFFF;
+    border: 2px solid var(--accent, #0A6C7D);
+    box-shadow: 0 1px 2px rgba(16, 38, 47, 0.25);
     cursor: pointer;
     transition: transform 0.12s;
   }
@@ -119,40 +147,40 @@ body {
   .or-slider::-moz-range-track {
     height: 6px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.09);
+    background: #D3DEE2;
   }
   .or-slider::-moz-range-progress {
     height: 6px;
     border-radius: 999px;
-    background: var(--accent, #2FE08A);
+    background: var(--accent, #0A6C7D);
   }
   .or-slider::-moz-range-thumb {
     width: 13px;
     height: 13px;
     border-radius: 50%;
-    background: #f4fdf9;
-    border: 2px solid var(--accent, #2FE08A);
-    box-shadow: 0 0 7px var(--accent, #2FE08A);
+    background: #FFFFFF;
+    border: 2px solid var(--accent, #0A6C7D);
+    box-shadow: 0 1px 2px rgba(16, 38, 47, 0.25);
     cursor: pointer;
   }
   .or-slider:disabled { opacity: 0.35; cursor: not-allowed; }
   .or-slider:disabled::-webkit-slider-thumb { box-shadow: none; }
 
-  /* Dark-themed native <select> — chevron supplied by wrapper markup */
+  /* Native <select> — chevron supplied by wrapper markup */
   .or-select {
     appearance: none;
     -webkit-appearance: none;
-    background-color: #0d1a17;
-    color: #e5f5ef;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: #FFFFFF;
+    color: #10262F;
+    border: 1px solid #AFC0C7;
   }
   .or-select:focus {
-    border-color: #2FE08A;
+    border-color: #0A6C7D;
     outline: none;
-    box-shadow: 0 0 0 3px rgba(47, 224, 138, 0.15);
+    box-shadow: 0 0 0 3px rgba(10, 108, 125, 0.18);
   }
   .or-select option {
-    background-color: #0d1a17;
-    color: #e5f5ef;
+    background-color: #FFFFFF;
+    color: #10262F;
   }
 }

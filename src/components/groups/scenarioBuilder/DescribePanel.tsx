@@ -18,7 +18,7 @@ import {
 import { ClockInput, Field, NumberInput, Segmented, Select, TextArea, TextInput } from './fields';
 import { btnGhost, btnPrimary, btnSecondary } from './theme';
 
-const DETECTED = <span className="text-[#2FE08A]">● from text</span>;
+const DETECTED = <span className="text-accent">● from text</span>;
 
 /** Free, offline "describe it and we'll draft it" generator. */
 export default function DescribePanel({ onPick, autoFocus, highlight }: {
@@ -50,20 +50,20 @@ export default function DescribePanel({ onPick, autoFocus, highlight }: {
   return (
     <section
       className={`rounded-lg border p-5 transition-shadow ${
-        highlight ? 'border-[rgba(176,140,255,0.55)] shadow-[0_0_0_3px_rgba(176,140,255,0.12)]' : 'border-[rgba(176,140,255,0.3)]'
+        highlight ? 'border-neuro shadow-[0_0_0_3px_rgba(107,70,193,0.12)]' : 'border-neuro/40'
       }`}
-      style={{ background: 'linear-gradient(135deg, rgba(176,140,255,0.08), rgba(15,26,26,0.9) 45%)' }}
+      style={{ background: 'linear-gradient(135deg, rgba(107,70,193,0.08), #FFFFFF 45%)' }}
     >
       <div className="flex flex-wrap items-start gap-3">
-        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(176,140,255,0.15)] text-[#B08CFF]">
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-neuro-soft text-neuro">
           <Sparkles size={20} />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-display text-base font-bold text-[#E8F2F0]">Describe the case</h3>
-            <span className="rounded-sm bg-[rgba(47,224,138,0.12)] px-1.5 py-0.5 font-mono text-[9px] tracking-wider text-[#2FE08A]">FREE · WORKS OFFLINE</span>
+            <h3 className="font-display text-base font-bold text-ink">Describe the case</h3>
+            <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 tabular-nums text-[11px] text-accent">FREE · WORKS OFFLINE</span>
           </div>
-          <p className="mt-0.5 text-sm leading-relaxed text-[#7E9A96]">
+          <p className="mt-0.5 text-sm leading-relaxed text-ink-3">
             Write it the way you'd brief a colleague. The generator drafts the patient, timeline, escalation triggers, pass criteria and
             hints from the simulator's clinical library — you review everything before saving.
           </p>
@@ -86,7 +86,7 @@ export default function DescribePanel({ onPick, autoFocus, highlight }: {
         placeholder="e.g. 68-year-old woman for hip replacement develops anaphylaxis 2 minutes after rocuronium. Advanced."
       />
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] text-[#5E7A77]">Try:</span>
+        <span className="text-[11px] text-ink-3">Try:</span>
         {EXAMPLE_PROMPTS.map((p) => (
           <button
             key={p}
@@ -95,7 +95,7 @@ export default function DescribePanel({ onPick, autoFocus, highlight }: {
               setText(p);
               setOverrides({});
             }}
-            className="or-focus max-w-[18rem] truncate rounded border border-[rgba(148,196,189,0.16)] px-2 py-0.5 text-[11px] text-[#7E9A96] transition-colors hover:border-[rgba(176,140,255,0.45)] hover:text-[#C4D8D5]"
+            className="or-focus max-w-[18rem] truncate rounded border border-line px-2 py-0.5 text-[11px] text-ink-3 transition-colors hover:border-neuro/40 hover:text-ink-2"
             title={p}
           >
             {p}
@@ -104,9 +104,9 @@ export default function DescribePanel({ onPick, autoFocus, highlight }: {
       </div>
 
       {/* What the generator understood — every field is editable */}
-      <div className="mt-5 rounded-lg border border-[rgba(148,196,189,0.12)] bg-[#0B1515] p-4">
+      <div className="mt-5 rounded-lg border border-line bg-sunken p-4">
         <div className="mb-3 flex items-center justify-between">
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#5E7A77]">What will be built</span>
+          <span className="text-[11px] uppercase tracking-wide text-ink-3">What will be built</span>
           {Object.keys(overrides).length > 0 && (
             <button type="button" className={btnGhost} onClick={() => setOverrides({})}>
               Reset edits
@@ -212,12 +212,12 @@ export default function DescribePanel({ onPick, autoFocus, highlight }: {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-xs text-[#6B8783]">
+        <p className="min-w-0 flex-1 text-xs text-ink-3">
           {counts ? (
             <>
               Creates {counts.events} timed {counts.events === 1 ? 'event' : 'events'}, {counts.triggers} escalation{' '}
               {counts.triggers === 1 ? 'trigger' : 'triggers'}, {counts.objectives} {counts.objectives === 1 ? 'objective' : 'objectives'} and{' '}
-              {counts.hints} hints. <span className="text-[#566F6C]">Ctrl/⌘ Enter to generate.</span>
+              {counts.hints} hints. <span className="text-ink-3">Ctrl/⌘ Enter to generate.</span>
             </>
           ) : (
             'Describe the case above, or pick a complication to get started.'

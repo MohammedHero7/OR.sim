@@ -1,45 +1,30 @@
-import { useState, useRef } from 'react';
-import { Pill, ChevronDown, ChevronRight, Plus, Check, X, Star } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { ChevronDown, ChevronRight, Plus, Check, X, Star } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 import { MEDICATIONS } from '../../data/pharmacology';
+import { drugLabel } from '../../data/drugLabels';
 import { MedCategory } from '../../types';
 import { useAuth } from '../../auth/AuthContext';
 import { usePreparedDrugs } from '../../lib/preparedDrugs';
 
 const CATEGORY_LABELS: Record<MedCategory, string> = {
-  induction: 'Induction / Hypnotics',
-  opioid: 'Analgesics (Opioids)',
-  paralytic: 'Muscle Relaxants',
+  induction: 'Induction and sedation',
+  opioid: 'Opioids',
+  paralytic: 'Muscle relaxants',
   reversal: 'Reversals',
-  vasopressor: 'Vasopressors / Inotropes',
+  vasopressor: 'Vasopressors and inotropes',
   antiarrhythmic: 'Antiarrhythmics',
-  volatile: 'Volatile Agents',
+  volatile: 'Volatile agents',
   bronchodilator: 'Bronchodilators',
-  emergency: 'Emergency Drugs',
+  emergency: 'Emergency drugs',
   fluid: 'Fluids',
   other: 'Adjuncts',
-};
-
-const CATEGORY_COLORS: Record<MedCategory, string> = {
-  induction: 'bg-purple-950/40 border-purple-500/30 text-purple-200',
-  opioid: 'bg-amber-950/40 border-amber-500/30 text-amber-200',
-  paralytic: 'bg-blue-950/40 border-blue-500/30 text-blue-200',
-  reversal: 'bg-green-950/40 border-green-500/30 text-green-200',
-  vasopressor: 'bg-red-950/40 border-red-500/30 text-red-200',
-  antiarrhythmic: 'bg-cyan-950/40 border-cyan-500/30 text-cyan-200',
-  volatile: 'bg-yellow-950/40 border-yellow-500/30 text-yellow-200',
-  bronchodilator: 'bg-sky-950/40 border-sky-500/30 text-sky-200',
-  emergency: 'bg-rose-950/50 border-rose-500/40 text-rose-200',
-  fluid: 'bg-slate-800/50 border-slate-500/30 text-slate-200',
-  other: 'bg-gray-800/50 border-gray-500/30 text-gray-200',
 };
 
 interface SyringeButtonProps {
   medId: string;
   medName: string;
   doseLabel: string;
-  color: string;
-  category: MedCategory;
   dose: number;
   onAdminister: (medId: string, speed: 'fast' | 'slow', dose?: number) => void;
   prepared: boolean;
@@ -53,7 +38,6 @@ function SyringeButton({
   medId,
   medName,
   doseLabel,
-  category,
   dose,
   onAdminister,
   prepared,
@@ -64,8 +48,11 @@ function SyringeButton({
   const [isSlow, setIsSlow] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const slowRef = useRef(false);
+  const pressedRef = useRef(false);
 
-  const handleDown = () => {
+  const handleDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    pressedRef.current = true;
     slowRef.current = false;
     setIsSlow(false);
     setProgress(0);
@@ -83,6 +70,8 @@ function SyringeButton({
   };
 
   const handleUp = () => {
+    if (!pressedRef.current) return;
+    pressedRef.current = false;
     if (timerRef.current) clearInterval(timerRef.current);
     onAdminister(medId, slowRef.current ? 'slow' : 'fast', dose);
     setProgress(0);
@@ -90,66 +79,70 @@ function SyringeButton({
   };
 
   const handleLeave = () => {
+    pressedRef.current = false;
     if (timerRef.current) clearInterval(timerRef.current);
     setProgress(0);
     setIsSlow(false);
   };
 
-  const colorCls = CATEGORY_COLORS[category];
+  const label = drugLabel(medId);
 
   return (
-    <div className={`rounded-lg border p-2.5 ${colorCls} select-none backdrop-blur-sm transition-shadow hover:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]`}>
-      <div className="flex items-start justify-between mb-1.5">
-        <div>
-          <div className="font-semibold text-xs leading-tight">{medName}</div>
-          <div className="text-xs opacity-70 font-normal">{doseLabel}</div>
+    <div className="flex flex-col rounded-md border border-line-strong bg-surface overflow-hidden select-none">
+      {/* The syringe label: class colour, name in black */}
+      <div className="flex items-center gap-1.5 border-b border-line-strong py-1 pl-1.5 pr-1" style={label.background}>
+        <div
+          className={`flex-1 min-w-0 truncate rounded-sm px-1.5 text-[13px] font-bold leading-6 ${
+            label.blackBar ? 'bg-black text-white' : label.background.backgroundImage ? 'bg-white/90 text-black' : 'text-black'
+          }`}
+          title={medName}
+        >
+          {medName}
         </div>
-        <div className="flex items-center gap-1">
-          {isSlow && (
-            <span className="text-xs bg-emerald-500 text-black px-1.5 rounded font-bold">SLOW</span>
-          )}
-          <button
-            onClick={() => onTogglePrepared(medId)}
-            title={
-              inPreparedGroup
-                ? 'Remove from your prepared drugs'
-                : prepared
-                  ? 'In your prepared drugs (click to remove)'
-                  : 'Add to your prepared drugs'
-            }
-            aria-label={inPreparedGroup || prepared ? `Remove ${medName} from prepared drugs` : `Add ${medName} to prepared drugs`}
-            className={`w-5 h-5 flex items-center justify-center rounded border transition-colors ${
-              prepared && !inPreparedGroup
-                ? 'bg-emerald-500 text-black border-emerald-400'
-                : 'border-white/20 text-current opacity-70 hover:opacity-100 hover:bg-white/10'
-            }`}
-          >
-            {inPreparedGroup ? <X size={12} /> : prepared ? <Check size={12} /> : <Plus size={12} />}
-          </button>
-        </div>
+        <button
+          onClick={() => onTogglePrepared(medId)}
+          title={
+            inPreparedGroup
+              ? 'Remove from your prepared drugs'
+              : prepared
+                ? 'In your prepared drugs (click to remove)'
+                : 'Add to your prepared drugs'
+          }
+          aria-label={inPreparedGroup || prepared ? `Remove ${medName} from prepared drugs` : `Add ${medName} to prepared drugs`}
+          className={`or-focus w-6 h-6 flex-shrink-0 flex items-center justify-center rounded border transition-colors ${
+            prepared && !inPreparedGroup
+              ? 'bg-accent text-white border-accent'
+              : 'bg-white/90 border-black/30 text-black hover:bg-white'
+          }`}
+        >
+          {inPreparedGroup ? <X size={13} /> : prepared ? <Check size={13} /> : <Plus size={13} />}
+        </button>
       </div>
-      <button
-        onMouseDown={handleDown}
-        onMouseUp={handleUp}
-        onMouseLeave={handleLeave}
-        onTouchStart={handleDown}
-        onTouchEnd={handleUp}
-        className="w-full py-1.5 rounded text-xs font-bold transition-transform active:scale-95 cursor-pointer bg-black/20 hover:bg-black/30"
-        style={{
-          background: progress > 0 ? `linear-gradient(to right, rgba(255,255,255,0.15) ${progress}%, rgba(0,0,0,0.2) ${progress}%)` : undefined,
-          border: '1px solid rgba(255,255,255,0.12)',
-        }}
-      >
-        {progress > 0 ? (isSlow ? 'Release for SLOW push' : 'Hold 3s → SLOW') : 'Push Syringe'}
-      </button>
-      {progress > 0 && (
-        <div className="mt-1.5 h-1.5 bg-black/30 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-none ${isSlow ? 'bg-emerald-400 shadow-[0_0_6px_#2FE08A]' : 'bg-white/40'}`}
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      )}
+      <div className="flex flex-1 items-center gap-2 p-1.5 pl-3">
+        <div className="flex-1 min-w-0 text-[13px] leading-tight text-ink-2">{doseLabel}</div>
+        <button
+          // Pointer events, not mouse + touch: a tap fires both of those, which
+          // gave the dose twice.
+          onPointerDown={handleDown}
+          onPointerUp={handleUp}
+          onPointerLeave={handleLeave}
+          onPointerCancel={handleLeave}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={(e) => {
+            // Keyboard and assistive tech: no pointer, so no hold; a fast push.
+            if (e.detail === 0) onAdminister(medId, 'fast', dose);
+          }}
+          aria-label={`Give ${medName}`}
+          className={`or-focus relative h-9 w-[92px] flex-shrink-0 overflow-hidden rounded-md text-[13px] font-semibold text-white touch-manipulation ${
+            isSlow ? 'bg-ok' : 'bg-accent hover:bg-accent-dark'
+          }`}
+        >
+          {progress > 0 && !isSlow && (
+            <span className="absolute inset-y-0 left-0 bg-accent-dark" style={{ width: `${progress}%` }} />
+          )}
+          <span className="relative">{isSlow ? 'Slow push' : progress > 0 ? 'Hold' : 'Give'}</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -201,54 +194,55 @@ export default function MedicationPanel() {
   const preparedSet = new Set(prepared.ids);
 
   return (
-    <div className="h-full flex flex-col bg-[#0A1212]">
-      <div className="px-4 py-3 border-b border-white/10 bg-black/30 flex items-center gap-2 flex-shrink-0">
-        <Pill size={14} className="text-emerald-400" />
-        <h2 className="text-sm font-semibold text-gray-200 uppercase tracking-wider">Medication Drawers</h2>
-        <span className="text-xs text-gray-500">Hold 3s = slow push</span>
-        <div className="ml-auto flex items-center gap-1" title="Multiple of the labelled dose">
-          {[0.25, 0.5, 1, 2].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDose(d)}
-              className={`px-1.5 py-0.5 rounded text-[11px] font-bold border ${
-                dose === d ? 'bg-emerald-500 text-black border-emerald-400' : 'text-gray-400 border-white/15 hover:text-white'
-              }`}
-            >
-              {d}×
-            </button>
-          ))}
+    <div className="h-full flex flex-col">
+      <div className="px-4 py-2 border-b border-line bg-surface flex flex-wrap items-center gap-x-3 gap-y-1.5 flex-shrink-0">
+        <p className="text-[13px] text-ink-2">Tap to give. Hold 3 seconds for a slow push.</p>
+        <div className="ml-auto flex items-center gap-2" role="group" aria-label="Multiple of the labelled dose">
+          <span className="text-[13px] text-ink-3">Dose</span>
+          <div className="flex rounded-md border border-line-strong overflow-hidden">
+            {[0.25, 0.5, 1, 2].map((d) => (
+              <button
+                key={d}
+                onClick={() => setDose(d)}
+                aria-pressed={dose === d}
+                className={`or-focus h-8 px-2.5 text-[13px] font-semibold tabular-nums border-r border-line-strong last:border-r-0 ${
+                  dose === d ? 'bg-accent text-white' : 'bg-surface text-ink-2 hover:bg-sunken'
+                }`}
+              >
+                {d}×
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto or-scroll px-3 py-2 space-y-1.5">
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 overflow-hidden">
+      <div className="flex-1 overflow-y-auto or-scroll p-3 space-y-3">
+        <div className="rounded-lg border border-accent/40 bg-accent-soft overflow-hidden">
           <button
             onClick={() => setPreparedOpen((o) => !o)}
-            className="w-full flex items-center justify-between px-3 py-2 bg-emerald-500/[0.06] hover:bg-emerald-500/[0.1] transition-colors text-xs font-semibold text-emerald-200 uppercase tracking-wider"
+            aria-expanded={preparedOpen}
+            className="or-focus w-full flex items-center justify-between px-3 py-2 text-sm font-semibold text-accent-dark"
           >
             <span className="flex items-center gap-1.5">
-              <Star size={12} />
-              Your Prepared Drugs
-              <span className="text-emerald-400/70 normal-case font-normal">({preparedMeds.length})</span>
+              <Star size={14} />
+              Your prepared drugs
+              <span className="font-normal">({preparedMeds.length})</span>
             </span>
-            {preparedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {preparedOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           </button>
           {preparedOpen &&
             (preparedMeds.length === 0 ? (
-              <div className="px-3 py-3 text-xs text-gray-400 flex items-center gap-1.5">
-                Tap <Plus size={12} className="inline text-emerald-300" /> on any drug below to keep it here for quick access.
-              </div>
+              <p className="px-3 pb-3 text-[13px] text-ink-2">
+                Tap <Plus size={13} className="inline text-accent" aria-label="plus" /> on any drug below to keep it here for quick access.
+              </p>
             ) : (
-              <div className="p-2 grid grid-cols-2 gap-2">
+              <div className="px-2 pb-2 grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2">
                 {preparedMeds.map((med) => (
                   <SyringeButton
                     key={med.id}
                     medId={med.id}
                     medName={med.name}
                     doseLabel={med.doseLabel}
-                    color={med.color}
-                    category={med.category}
                     dose={dose}
                     onAdminister={administerMedication}
                     prepared
@@ -260,24 +254,23 @@ export default function MedicationPanel() {
             ))}
         </div>
         {grouped.map(({ cat, meds }) => (
-          <div key={cat} className="rounded-lg border border-white/10 bg-white/[0.02] overflow-hidden">
+          <div key={cat} className="rounded-lg border border-line bg-sunken overflow-hidden">
             <button
               onClick={() => toggle(cat)}
-              className="w-full flex items-center justify-between px-3 py-2 bg-white/[0.03] hover:bg-white/[0.06] transition-colors text-xs font-semibold text-gray-300 uppercase tracking-wider"
+              aria-expanded={openCategories.has(cat)}
+              className="or-focus w-full flex items-center justify-between px-3 py-2 text-sm font-semibold text-ink hover:text-accent"
             >
               <span>{CATEGORY_LABELS[cat]}</span>
-              {openCategories.has(cat) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {openCategories.has(cat) ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
             </button>
             {openCategories.has(cat) && (
-              <div className="p-2 grid grid-cols-2 gap-2">
+              <div className="px-2 pb-2 grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2">
                 {meds.map((med) => (
                   <SyringeButton
                     key={med.id}
                     medId={med.id}
                     medName={med.name}
                     doseLabel={med.doseLabel}
-                    color={med.color}
-                    category={med.category}
                     dose={dose}
                     onAdminister={administerMedication}
                     prepared={preparedSet.has(med.id)}

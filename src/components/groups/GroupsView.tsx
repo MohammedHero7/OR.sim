@@ -178,17 +178,13 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
   // so membership is durable and shareable across devices.
   if (user.guest) {
     return (
-      <div className="h-full overflow-y-auto bg-gradient-to-br from-blue-950 via-slate-900 to-slate-950">
-        <div className="fixed inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse" />
-          <div className="absolute -bottom-32 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse" />
-        </div>
-        <div className="relative z-10 max-w-md mx-auto px-6 py-16">
+      <div className="h-full overflow-y-auto bg-canvas">
+        <div className="max-w-md mx-auto px-6 py-16">
           {note && (
             <div
               role={note.tone === 'error' ? 'alert' : 'status'}
               className={`mb-4 rounded-xl border px-4 py-3 text-sm ${
-                note.tone === 'error' ? 'border-red-400/50 bg-red-500/15 text-red-200' : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                note.tone === 'error' ? 'border-danger/40 bg-danger-soft text-danger' : 'border-accent/40 bg-accent-soft text-accent'
               }`}
             >
               {note.text}
@@ -203,21 +199,15 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
   const activeGroup = groups.find((g) => g.id === activeGroupId);
 
   return (
-    <div className="h-full overflow-y-auto bg-gradient-to-br from-blue-950 via-slate-900 to-slate-950">
-      {/* Animated background effects */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute -bottom-32 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse" />
-      </div>
-
-      <div className="relative z-10 max-w-6xl mx-auto px-6 py-8">
+    <div className="h-full overflow-y-auto bg-canvas">
+      <div className="max-w-6xl mx-auto px-6 py-8">
         {note && (
           <div
             role={note.tone === 'error' ? 'alert' : 'status'}
-            className={`mb-6 rounded-xl border backdrop-blur-sm px-4 py-3 text-sm flex items-center justify-between gap-3 ${
+            className={`mb-6 rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3 ${
               note.tone === 'error'
-                ? 'border-red-400/50 bg-red-500/15 text-red-200'
-                : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                ? 'border-danger/40 bg-danger-soft text-danger'
+                : 'border-accent/40 bg-accent-soft text-accent'
             }`}
           >
             <span>
@@ -236,26 +226,26 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
           <>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center shadow-lg">
+                <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center">
                   <Users size={22} className="text-white" />
                 </div>
                 <div>
-                  <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">
+                  <h1 className="text-3xl font-bold font-display text-ink">
                     Groups &amp; Cases
                   </h1>
-                  <p className="text-xs text-slate-400 mt-0.5">Organize scenarios and track student progress</p>
+                  <p className="text-xs text-ink-3 mt-0.5">Organize scenarios and track student progress</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowJoinByCode(true)}
-                  className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
+                  className="flex items-center gap-2 bg-surface hover:bg-sunken border border-line text-ink text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
                 >
                   <KeyRound size={16} /> Join with a code
                 </button>
                 <button
                   onClick={() => setShowCreate(true)}
-                  className="flex items-center gap-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg shadow-purple-500/30 transition-all transform hover:scale-105"
+                  className="flex items-center gap-2 bg-accent hover:bg-accent-dark text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
                 >
                   <Plus size={16} /> New Group
                 </button>
@@ -263,32 +253,32 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
             </div>
 
 
-            <p className="text-sm text-slate-300 mb-8 max-w-2xl">
+            <p className="text-sm text-ink-2 mb-8 max-w-2xl">
               Create a group to organize scenarios for your trainees and share an invite link — each
               person picks their own name as they join. Trainees can also hop in from another group's
               link or by entering its code.
             </p>
 
             {!groupsLoaded ? (
-              <div className="bg-white/5 rounded-xl border border-white/20 p-12 text-center text-sm text-slate-400" role="status">
+              <div className="bg-surface rounded-xl border border-line p-12 text-center text-sm text-ink-3" role="status">
                 Loading your groups…
               </div>
             ) : groups.length === 0 ? (
-              <div className="bg-white/5 rounded-xl border border-white/20 backdrop-blur-sm p-12 text-center">
-                <Users size={32} className="mx-auto text-slate-400 mb-3" />
-                <p className="text-sm text-slate-300 mb-5">
+              <div className="bg-surface rounded-xl border border-line p-12 text-center">
+                <Users size={32} className="mx-auto text-ink-3 mb-3" />
+                <p className="text-sm text-ink-2 mb-5">
                   No groups yet. Create one to get started, or join an existing group with its code.
                 </p>
                 <div className="flex items-center justify-center gap-2">
                   <button
                     onClick={() => setShowCreate(true)}
-                    className="flex items-center gap-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg shadow-purple-500/30 transition-all"
+                    className="flex items-center gap-2 bg-accent hover:bg-accent-dark text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
                   >
                     <Plus size={16} /> New Group
                   </button>
                   <button
                     onClick={() => setShowJoinByCode(true)}
-                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
+                    className="flex items-center gap-2 bg-surface hover:bg-sunken border border-line text-ink text-sm font-bold px-4 py-2.5 rounded-lg transition-all"
                   >
                     <KeyRound size={16} /> Join with a code
                   </button>
@@ -302,28 +292,28 @@ export default function GroupsView({ onOpenSimulator }: { onOpenSimulator: () =>
                     <button
                       key={g.id}
                       onClick={() => setActiveGroupId(g.id)}
-                      className="text-left bg-gradient-to-br from-white/10 to-white/5 rounded-xl border border-white/20 hover:border-purple-400/50 hover:bg-white/15 shadow-lg hover:shadow-purple-500/20 transition-all transform hover:scale-105 p-5"
+                      className="text-left bg-surface rounded-xl border border-line hover:border-accent transition-all p-5"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="font-bold text-white text-lg">{g.name}</div>
+                        <div className="font-bold text-ink text-lg">{g.name}</div>
                         <span
                           className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                             owned
-                              ? 'bg-amber-400/20 text-amber-200 border border-amber-300/30'
-                              : 'bg-blue-400/20 text-blue-200 border border-blue-300/30'
+                              ? 'bg-warn-soft text-warn border border-warn/40'
+                              : 'bg-accent-soft text-accent border border-accent/40'
                           }`}
                         >
                           {owned ? <Crown size={10} /> : <UserPlus size={10} />}
                           {owned ? 'Owner' : 'Joined'}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-400 mt-1">
-                        Owner: <span className="text-slate-300 font-semibold">{g.ownerName}</span>
+                      <div className="text-xs text-ink-3 mt-1">
+                        Owner: <span className="text-ink-2 font-semibold">{g.ownerName}</span>
                       </div>
-                      <div className="text-xs text-slate-400 mt-2">
-                        Code: <span className="font-mono text-purple-300 font-bold">{g.inviteCode}</span>
+                      <div className="text-xs text-ink-3 mt-2">
+                        Code: <span className="font-mono text-accent font-bold">{g.inviteCode}</span>
                       </div>
-                      <div className="flex items-center gap-1 text-xs text-purple-300 mt-4 font-semibold">
+                      <div className="flex items-center gap-1 text-xs text-accent mt-4 font-semibold">
                         {owned ? 'Manage' : 'Open'} <ChevronRight size={12} />
                       </div>
                     </button>
@@ -407,17 +397,17 @@ function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | nu
   }
 
   return (
-    <div className="bg-white/5 rounded-2xl border border-white/15 backdrop-blur-sm p-8 text-center shadow-2xl">
-      <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center shadow-lg mb-4">
+    <div className="bg-surface rounded-2xl border border-line p-8 text-center shadow-2xl">
+      <div className="w-12 h-12 mx-auto rounded-xl bg-accent flex items-center justify-center mb-4">
         <Lock size={22} className="text-white" />
       </div>
-      <h1 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">
+      <h1 className="text-xl font-bold font-display text-ink">
         {pendingGroupName ? 'Sign in to join this group' : 'Groups require a Google account'}
       </h1>
-      <p className="text-sm text-slate-300 mt-2">
+      <p className="text-sm text-ink-2 mt-2">
         {pendingGroupName ? (
           <>
-            You've been invited to <span className="font-semibold text-white">"{pendingGroupName}"</span>. Sign in
+            You've been invited to <span className="font-semibold text-ink">"{pendingGroupName}"</span>. Sign in
             with Google to join — group membership stays with your account across devices.
           </>
         ) : (
@@ -437,9 +427,9 @@ function GoogleSignInGate({ pendingGroupName }: { pendingGroupName?: string | nu
         {busy ? 'Signing in…' : 'Continue with Google'}
       </button>
 
-      {error && <div className="mt-4 text-xs text-red-400">{error}</div>}
+      {error && <div className="mt-4 text-xs text-danger">{error}</div>}
 
-      <p className="mt-4 text-xs text-slate-500">
+      <p className="mt-4 text-xs text-ink-3">
         You can keep exploring scenarios and the library as a guest — only the Group section needs Google.
       </p>
       <RecaptchaNotice className="mt-3" />
@@ -471,11 +461,11 @@ function ModalShell({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className={`bg-gradient-to-br from-slate-800/95 to-slate-900/95 rounded-xl ${maxWidth} w-full p-6 shadow-2xl border border-white/20 max-h-[85vh] overflow-y-auto`}
+        className={`bg-surface rounded-xl ${maxWidth} w-full p-6 shadow-2xl border border-line max-h-[85vh] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}
@@ -524,8 +514,8 @@ function CreateGroupModal({
   return (
     <ModalShell onClose={onClose}>
       <div className="flex items-start justify-between mb-4">
-        <h2 className="text-lg font-bold text-white">Create a Group</h2>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+        <h2 className="text-lg font-bold text-ink">Create a Group</h2>
+        <button onClick={onClose} className="text-ink-3 hover:text-ink transition-colors">
           <X size={18} />
         </button>
       </div>
@@ -537,21 +527,21 @@ function CreateGroupModal({
         maxLength={100}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
         placeholder='e.g. "CA-1 Spring Block 2026"'
-        className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
+        className="w-full px-3 py-2.5 text-sm bg-surface border border-line rounded-lg text-ink placeholder-ink-3 focus:outline-none focus:border-accent transition-colors"
       />
-      {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+      {error && <div className="mt-2 text-xs text-danger">{error}</div>}
       <RecaptchaNotice className="mt-3" />
       <div className="mt-4 flex justify-end gap-2">
         <button
           onClick={onClose}
-          className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium"
+          className="px-4 py-2 text-sm text-ink-3 hover:text-ink transition-colors font-medium"
         >
           Cancel
         </button>
         <button
           onClick={submit}
           disabled={busy}
-          className="px-4 py-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all shadow-lg shadow-purple-500/30"
+          className="px-4 py-2 bg-accent hover:bg-accent-dark text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all"
         >
           Create
         </button>
@@ -603,14 +593,14 @@ function JoinByCodeModal({
   return (
     <ModalShell onClose={onClose}>
       <div className="flex items-start justify-between mb-1">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2">
+        <h2 className="text-lg font-bold text-ink flex items-center gap-2">
           <KeyRound size={16} /> Join with a code
         </h2>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+        <button onClick={onClose} className="text-ink-3 hover:text-ink transition-colors">
           <X size={18} />
         </button>
       </div>
-      <p className="text-xs text-slate-400 mb-4">
+      <p className="text-xs text-ink-3 mb-4">
         Enter the invite code your group leader shared with you.
       </p>
       <input
@@ -620,21 +610,21 @@ function JoinByCodeModal({
         onChange={(e) => setCode(e.target.value.toUpperCase())}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
         placeholder="e.g. 7F3A9C2DK"
-        className="w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 font-mono tracking-widest uppercase focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
+        className="w-full px-3 py-2.5 text-sm bg-surface border border-line rounded-lg text-ink placeholder-ink-3 font-mono tracking-widest uppercase focus:outline-none focus:border-accent transition-colors"
       />
-      {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+      {error && <div className="mt-2 text-xs text-danger">{error}</div>}
       <RecaptchaNotice className="mt-3" />
       <div className="mt-5 flex justify-end gap-2">
         <button
           onClick={onClose}
-          className="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 transition-colors font-medium"
+          className="px-4 py-2 text-sm text-ink-3 hover:text-ink transition-colors font-medium"
         >
           Cancel
         </button>
         <button
           onClick={submit}
           disabled={busy || !code.trim()}
-          className="px-4 py-2 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all shadow-lg shadow-purple-500/30"
+          className="px-4 py-2 bg-accent hover:bg-accent-dark text-white text-sm font-bold rounded-lg disabled:opacity-50 transition-all"
         >
           Continue
         </button>
@@ -703,24 +693,24 @@ function GroupDetail({
     <>
       <button
         onClick={onBack}
-        className="flex items-center gap-1 text-xs text-slate-400 hover:text-white mb-3 transition-colors"
+        className="flex items-center gap-1 text-xs text-ink-3 hover:text-ink mb-3 transition-colors"
       >
         <ArrowLeft size={12} /> All groups
       </button>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
         <div>
-          <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-blue-300 to-white">
+          <h1 className="text-2xl font-bold font-display text-ink">
             {group.name}
           </h1>
-          <div className="text-xs text-slate-400 mt-1">
-            Invite code <span className="font-mono text-purple-300">{group.inviteCode}</span> · Owner{' '}
-            <span className="text-slate-300">{group.ownerName}</span>
+          <div className="text-xs text-ink-3 mt-1">
+            Invite code <span className="font-mono text-accent">{group.inviteCode}</span> · Owner{' '}
+            <span className="text-ink-2">{group.ownerName}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setShowInvite(true)}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-3 py-2 rounded-lg shadow-lg shadow-emerald-500/20 transition-all"
+            className="flex items-center gap-1.5 bg-accent hover:bg-accent-dark text-white text-sm font-semibold px-3 py-2 rounded-lg transition-all"
           >
             <UserPlus size={14} /> Invite
           </button>
@@ -728,14 +718,14 @@ function GroupDetail({
             <>
               <button
                 onClick={() => setBuilder({})}
-                className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-3 py-2 rounded-lg transition-all"
+                className="flex items-center gap-1.5 bg-accent hover:bg-accent-dark text-white text-sm font-semibold px-3 py-2 rounded-lg transition-all"
               >
                 <Plus size={14} /> New Scenario
               </button>
               <button
                 onClick={() => setBuilder({ startWith: 'describe' })}
                 title="Describe a case in plain words and get a ready-to-edit scenario — free, no API key"
-                className="flex items-center gap-1.5 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-400 hover:to-purple-500 text-white text-sm font-bold px-3 py-2 rounded-lg shadow-lg shadow-blue-500/30 transition-all"
+                className="flex items-center gap-1.5 bg-accent hover:bg-accent-dark text-white text-sm font-bold px-3 py-2 rounded-lg transition-all"
               >
                 <Sparkles size={14} /> Generate
               </button>
@@ -750,7 +740,7 @@ function GroupDetail({
                     }
                   }
                 }}
-                className="flex items-center gap-1.5 border border-red-400/40 text-red-300 hover:bg-red-500/10 text-sm font-semibold px-3 py-2 rounded-lg transition-all"
+                className="flex items-center gap-1.5 border border-danger/40 text-danger hover:bg-danger-soft text-sm font-semibold px-3 py-2 rounded-lg transition-all"
               >
                 <Trash2 size={14} /> Delete
               </button>
@@ -762,33 +752,33 @@ function GroupDetail({
       {/* Members */}
       <Card title="Members" subtitle={`${members.length} ${members.length === 1 ? 'person' : 'people'}`}>
         {members.length === 0 ? (
-          <p className="text-sm text-slate-400">No members yet — share the invite link.</p>
+          <p className="text-sm text-ink-3">No members yet — share the invite link.</p>
         ) : (
-          <ul className="divide-y divide-white/10">
+          <ul className="divide-y divide-line">
             {members.map((m) => {
               const isYou = !!user && m.userId === user.id;
               return (
                 <li key={m.id} className="flex items-center justify-between py-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 text-white flex items-center justify-center font-bold text-sm">
+                    <div className="w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center font-bold text-sm">
                       {m.displayName.slice(0, 1).toUpperCase()}
                     </div>
                     <div>
-                      <div className="text-sm font-semibold text-white flex items-center gap-1.5">
+                      <div className="text-sm font-semibold text-ink flex items-center gap-1.5">
                         {m.displayName}
                         {isYou && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-400/15 border border-emerald-300/30 rounded-full px-1.5 py-0.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-accent bg-accent-soft border border-accent/40 rounded-full px-1.5 py-0.5">
                             you
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-400 capitalize">
+                      <div className="text-xs text-ink-3 capitalize">
                         {m.role}
                         {!m.userId && ' · guest'}
                       </div>
                     </div>
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-ink-3">
                     joined {new Date(m.joinedAt).toLocaleDateString()}
                   </div>
                 </li>
@@ -806,7 +796,7 @@ function GroupDetail({
           isOwner && (
             <button
               onClick={() => setBuilder({})}
-              className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all"
+              className="flex items-center gap-1.5 bg-accent hover:bg-accent-dark text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all"
             >
               <Plus size={12} /> New scenario
             </button>
@@ -814,12 +804,12 @@ function GroupDetail({
         }
       >
         {isOwner && unshared.length > 0 && (
-          <div className="mb-3 rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-100" role="status">
+          <div className="mb-3 rounded-lg border border-warn/40 bg-warn-soft p-3 text-xs text-warn" role="status">
             <div className="font-semibold">
               {unshared.length} {unshared.length === 1 ? 'scenario is' : 'scenarios are'} only on this device — members can't see{' '}
               {unshared.length === 1 ? 'it' : 'them'}.
             </div>
-            <p className="mt-1 text-amber-200/80">{unshared.map((u) => u.name || 'Untitled').join(', ')}</p>
+            <p className="mt-1 text-warn">{unshared.map((u) => u.name || 'Untitled').join(', ')}</p>
             <div className="mt-2 flex gap-3">
               <button
                 disabled={sharing}
@@ -830,7 +820,7 @@ function GroupDetail({
                   setSharing(false);
                   refresh();
                 }}
-                className="font-semibold text-emerald-300 hover:text-emerald-200 disabled:opacity-50"
+                className="font-semibold text-accent hover:text-accent-dark disabled:opacity-50"
               >
                 {sharing ? 'Sharing…' : 'Share with the group'}
               </button>
@@ -841,7 +831,7 @@ function GroupDetail({
                   discardLocalGroupScenarios(group.id, unshared.map((u) => u.id));
                   setUnshared([]);
                 }}
-                className="font-semibold text-slate-300 hover:text-white disabled:opacity-50"
+                className="font-semibold text-ink-2 hover:text-ink disabled:opacity-50"
               >
                 Discard
               </button>
@@ -849,21 +839,21 @@ function GroupDetail({
           </div>
         )}
         {customScenarios.length === 0 ? (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-ink-3">
             {isOwner
               ? 'No custom scenarios yet. Build one from scratch or adapt a library case, then attach it to a case below.'
               : 'Your group leader hasn\u2019t built any custom scenarios yet.'}
           </p>
         ) : (
-          <ul className="divide-y divide-white/10">
+          <ul className="divide-y divide-line">
             {customScenarios.map((s) => {
               const events = s.scriptedEvents?.length ?? 0;
               return (
                 <li key={s.id} className="flex items-center gap-3 py-2.5">
                   <span className="w-1 self-stretch rounded-full" style={{ backgroundColor: CHANNELS[s.category]?.color ?? CHANNELS.routine.color }} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-white">{s.name}</div>
-                    <div className="truncate text-xs text-slate-400">
+                    <div className="truncate text-sm font-semibold text-ink">{s.name}</div>
+                    <div className="truncate text-xs text-ink-3">
                       {CATEGORY_LABELS[s.category] ?? s.category} · <span className="capitalize">{s.difficulty}</span> · {events}{' '}
                       {events === 1 ? 'event' : 'events'} · {s.patientInfo.age}y, {s.patientInfo.procedure}
                     </div>
@@ -872,13 +862,13 @@ function GroupDetail({
                     <div className="flex flex-shrink-0 items-center gap-1">
                       <button
                         onClick={() => setBuilder({ initial: { scenario: s, mode: 'edit' } })}
-                        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-indigo-200 hover:bg-white/10"
+                        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-accent hover:bg-sunken"
                       >
                         <Pencil size={12} /> Edit
                       </button>
                       <button
                         onClick={() => setBuilder({ initial: { scenario: s, mode: 'duplicate' } })}
-                        className="rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                        className="rounded-md p-1.5 text-ink-3 hover:bg-sunken hover:text-ink"
                         title="Duplicate"
                         aria-label={`Duplicate ${s.name}`}
                       >
@@ -891,7 +881,7 @@ function GroupDetail({
                             refresh();
                           }
                         }}
-                        className="rounded-md p-1.5 text-slate-500 hover:bg-red-500/10 hover:text-red-400"
+                        className="rounded-md p-1.5 text-ink-3 hover:bg-danger-soft hover:text-danger-dark"
                         title="Delete"
                         aria-label={`Delete ${s.name}`}
                       >
@@ -914,7 +904,7 @@ function GroupDetail({
           isOwner && (
             <button
               onClick={() => setShowAddCase(true)}
-              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all"
+              className="flex items-center gap-1.5 bg-accent hover:bg-accent-dark text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all"
             >
               <Plus size={12} /> Add case
             </button>
@@ -922,7 +912,7 @@ function GroupDetail({
         }
       >
         {cases.length === 0 ? (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-ink-3">
             No cases yet. {isOwner ? 'Add one — pick a scenario and (optionally) a regional technique.' : 'Your group leader hasn\u2019t added any cases yet.'}
           </p>
         ) : (
@@ -999,11 +989,11 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-white/5 rounded-xl border border-white/15 backdrop-blur-sm p-4 mb-4">
+    <div className="bg-surface rounded-xl border border-line p-4 mb-4">
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="font-bold text-white">{title}</h2>
-          {subtitle && <div className="text-xs text-slate-400">{subtitle}</div>}
+          <h2 className="font-bold text-ink">{title}</h2>
+          {subtitle && <div className="text-xs text-ink-3">{subtitle}</div>}
         </div>
         {action}
       </div>
@@ -1067,23 +1057,23 @@ function InviteModal({
     <ModalShell onClose={onClose} maxWidth="max-w-lg">
       <div className="flex items-start justify-between mb-3">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+          <h2 className="text-lg font-bold text-ink flex items-center gap-2">
             <Link2 size={16} /> Invite to {group.name}
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-ink-3 mt-1">
             Anyone who opens this link is asked for their name, then dropped straight into the
             group. Share it with as many trainees as you like.
           </p>
         </div>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+        <button onClick={onClose} className="text-ink-3 hover:text-ink transition-colors">
           <X size={18} />
         </button>
       </div>
 
       {status === 'taken' && (
-        <div role="alert" className="mt-3 rounded-lg border border-red-400/40 bg-red-500/10 p-3 text-xs text-red-100">
+        <div role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger-soft p-3 text-xs text-danger">
           <div className="font-semibold">This code now belongs to a different group.</div>
-          <p className="mt-1 text-red-200/80">
+          <p className="mt-1 text-danger">
             {isOwner
               ? 'People using this link would land in the wrong group. Use "Reset invite link" below to get a new one.'
               : 'Ask the group owner to reset the invite link.'}
@@ -1091,9 +1081,9 @@ function InviteModal({
         </div>
       )}
       {status === 'inactive' && (
-        <div role="alert" className="mt-3 rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+        <div role="alert" className="mt-3 rounded-lg border border-warn/40 bg-warn-soft p-3 text-xs text-warn">
           <div className="font-semibold">This link doesn't work for other people yet.</div>
-          <p className="mt-1 text-amber-200/80">
+          <p className="mt-1 text-warn">
             {isOwner
               ? 'The updated Firestore security rules need to be deployed (README → "Groups, invites and Firestore rules"). Once they are, reopen this dialog — the link activates automatically.'
               : 'Ask the group owner to open their Groups page once so the link activates.'}
@@ -1102,13 +1092,13 @@ function InviteModal({
       )}
 
       <div className="mt-3">
-        <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Invite link</label>
+        <label className="text-xs font-semibold text-ink-3 uppercase tracking-wider">Invite link</label>
         <div className="mt-1 flex gap-2">
           <input
             readOnly
             value={url}
             onFocus={(e) => e.currentTarget.select()}
-            className="flex-1 min-w-0 px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-slate-200 font-mono"
+            className="flex-1 min-w-0 px-3 py-2 text-sm bg-surface border border-line rounded-lg text-ink-2 font-mono"
           />
           <button
             onClick={async () => {
@@ -1116,7 +1106,7 @@ function InviteModal({
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
-            className="flex items-center gap-1 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition-all shrink-0"
+            className="flex items-center gap-1 px-3 py-2 bg-accent hover:bg-accent-dark text-white text-sm font-semibold rounded-lg transition-all shrink-0"
           >
             {copied ? <Check size={14} /> : <Copy size={14} />}
             {copied ? 'Copied' : 'Copy'}
@@ -1124,22 +1114,22 @@ function InviteModal({
         </div>
       </div>
 
-      <div className="mt-4 rounded-lg border border-white/15 bg-white/5 p-3 text-xs text-slate-300">
-        <div className="font-semibold mb-1 flex items-center gap-1.5 text-slate-200">
+      <div className="mt-4 rounded-lg border border-line bg-surface p-3 text-xs text-ink-2">
+        <div className="font-semibold mb-1 flex items-center gap-1.5 text-ink-2">
           <Clipboard size={12} /> No link? Share the code
         </div>
-        <p className="text-slate-400 mb-2">
-          Trainees enter this on the Groups page using <span className="text-slate-200 font-semibold">Join with a code</span>.
+        <p className="text-ink-3 mb-2">
+          Trainees enter this on the Groups page using <span className="text-ink-2 font-semibold">Join with a code</span>.
         </p>
         <div className="flex items-center justify-between gap-2">
-          <div className="font-mono text-base text-purple-300 tracking-widest">{group.inviteCode}</div>
+          <div className="font-mono text-base text-accent tracking-widest">{group.inviteCode}</div>
           <button
             onClick={async () => {
               await navigator.clipboard.writeText(group.inviteCode);
               setCodeCopied(true);
               setTimeout(() => setCodeCopied(false), 1500);
             }}
-            className="text-xs text-blue-300 hover:text-blue-200 font-semibold"
+            className="text-xs text-accent hover:text-accent-dark font-semibold"
           >
             {codeCopied ? 'Copied' : 'Copy code'}
           </button>
@@ -1148,16 +1138,16 @@ function InviteModal({
 
       {isOwner && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-slate-400">Link shared somewhere it shouldn't be?</span>
+          <span className="text-ink-3">Link shared somewhere it shouldn't be?</span>
           <button
             onClick={reset}
             disabled={resetting}
-            className="font-semibold text-red-300 hover:text-red-200 disabled:opacity-50"
+            className="font-semibold text-danger hover:text-danger-dark disabled:opacity-50"
           >
             {resetting ? 'Resetting…' : 'Reset invite link'}
           </button>
           {resetError && (
-            <div role="alert" className="w-full text-red-300">
+            <div role="alert" className="w-full text-danger">
               {resetError}
             </div>
           )}
@@ -1189,20 +1179,20 @@ function JoinPromptModal({
     <ModalShell onClose={onCancel}>
       <div className="flex items-start justify-between mb-3">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+          <h2 className="text-lg font-bold text-ink flex items-center gap-2">
             <UserPlus size={16} /> Join "{invite.groupName}"
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Run by <span className="text-slate-200">{invite.ownerName}</span>. Enter the name you'd like to appear
+          <p className="text-xs text-ink-3 mt-1">
+            Run by <span className="text-ink-2">{invite.ownerName}</span>. Enter the name you'd like to appear
             under in the group roster.
           </p>
         </div>
-        <button onClick={onCancel} className="text-slate-400 hover:text-slate-200 transition-colors">
+        <button onClick={onCancel} className="text-ink-3 hover:text-ink transition-colors">
           <X size={18} />
         </button>
       </div>
 
-      <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Your name</label>
+      <label className="text-xs font-semibold text-ink-3 uppercase tracking-wider">Your name</label>
       <input
         autoFocus
         type="text"
@@ -1213,11 +1203,11 @@ function JoinPromptModal({
           if (e.key === 'Enter' && name.trim() && !busy) onConfirm(name);
         }}
         placeholder="e.g. Jane Doe"
-        className="mt-1 w-full px-3 py-2.5 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15 transition-colors"
+        className="mt-1 w-full px-3 py-2.5 text-sm bg-surface border border-line rounded-lg text-ink placeholder-ink-3 focus:outline-none focus:border-accent transition-colors"
       />
 
       {error && (
-        <div role="alert" className="mt-3 text-xs text-red-300">
+        <div role="alert" className="mt-3 text-xs text-danger">
           {error}
         </div>
       )}
@@ -1226,14 +1216,14 @@ function JoinPromptModal({
       <div className="mt-5 flex gap-2 justify-end">
         <button
           onClick={onCancel}
-          className="px-4 py-2 text-sm font-medium text-slate-400 hover:text-slate-200 transition-colors"
+          className="px-4 py-2 text-sm font-medium text-ink-3 hover:text-ink transition-colors"
         >
           Cancel
         </button>
         <button
           onClick={() => onConfirm(name)}
           disabled={!name.trim() || busy}
-          className="px-4 py-2 text-sm font-bold text-white bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-lg shadow-purple-500/30 transition-all"
+          className="px-4 py-2 text-sm font-bold text-white bg-accent hover:bg-accent-dark disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all"
         >
           {busy ? 'Joining…' : 'Join group'}
         </button>
@@ -1283,13 +1273,13 @@ function AddCaseModal({
   }
 
   const selectClass =
-    'w-full px-3 py-2 text-sm bg-slate-800 border border-white/20 rounded-lg text-white focus:outline-none focus:border-purple-400/50';
+    'w-full px-3 py-2 text-sm bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-accent';
 
   return (
     <ModalShell onClose={onClose} maxWidth="max-w-lg">
       <div className="flex items-start justify-between mb-3">
-        <h2 className="text-lg font-bold text-white">Add a case</h2>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 transition-colors">
+        <h2 className="text-lg font-bold text-ink">Add a case</h2>
+        <button onClick={onClose} className="text-ink-3 hover:text-ink transition-colors">
           <X size={18} />
         </button>
       </div>
@@ -1301,7 +1291,7 @@ function AddCaseModal({
           maxLength={200}
           onChange={(e) => setTitle(e.target.value)}
           placeholder='e.g. "Hip arthroplasty under spinal"'
-          className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15"
+          className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-lg text-ink placeholder-ink-3 focus:outline-none focus:border-accent"
         />
       </Field>
 
@@ -1374,12 +1364,12 @@ function AddCaseModal({
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
           placeholder="Any extra context for the trainee — patient factors, learning objectives…"
-          className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-purple-400/50 focus:bg-white/15"
+          className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-lg text-ink placeholder-ink-3 focus:outline-none focus:border-accent"
         />
       </Field>
 
       {error && (
-        <div role="alert" className="mt-3 text-xs text-red-300">
+        <div role="alert" className="mt-3 text-xs text-danger">
           {error}
         </div>
       )}
@@ -1387,14 +1377,14 @@ function AddCaseModal({
       <div className="mt-4 flex justify-end gap-2">
         <button
           onClick={onClose}
-          className="px-3 py-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors"
+          className="px-3 py-1.5 text-sm text-ink-3 hover:text-ink transition-colors"
         >
           Cancel
         </button>
         <button
           onClick={submit}
           disabled={busy || !title.trim()}
-          className="px-4 py-1.5 bg-gradient-to-r from-purple-500 to-blue-600 hover:from-purple-400 hover:to-blue-500 text-white text-sm font-semibold rounded-lg disabled:opacity-50 transition-all"
+          className="px-4 py-1.5 bg-accent hover:bg-accent-dark text-white text-sm font-semibold rounded-lg disabled:opacity-50 transition-all"
         >
           Create case
         </button>
@@ -1406,7 +1396,7 @@ function AddCaseModal({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mb-3">
-      <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+      <label className="block text-xs font-semibold text-ink-3 uppercase tracking-wider mb-1">
         {label}
       </label>
       {children}
@@ -1441,31 +1431,31 @@ function CaseCard({
   const { startSimulation } = useSim();
 
   return (
-    <div className="rounded-lg border border-white/15 bg-white/5 p-3">
+    <div className="rounded-lg border border-line bg-surface p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-bold text-white truncate">{caseRec.title}</div>
-          <div className="text-xs text-slate-400">
+          <div className="font-bold text-ink truncate">{caseRec.title}</div>
+          <div className="text-xs text-ink-3">
             {scenario?.name ?? 'Unknown scenario'} · {scenario?.difficulty ?? '?'}
           </div>
         </div>
         {isOwner && (
-          <button onClick={onDelete} className="text-slate-500 hover:text-red-400 transition-colors">
+          <button onClick={onDelete} className="text-ink-3 hover:text-danger-dark transition-colors">
             <Trash2 size={14} />
           </button>
         )}
       </div>
       {regional && (
-        <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fuchsia-400/15 border border-fuchsia-300/30 text-fuchsia-200 text-xs">
+        <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neuro-soft border border-neuro/40 text-neuro text-xs">
           {regional.name}
         </div>
       )}
-      {caseRec.notes && <p className="mt-2 text-xs text-slate-300 line-clamp-3">{caseRec.notes}</p>}
+      {caseRec.notes && <p className="mt-2 text-xs text-ink-2 line-clamp-3">{caseRec.notes}</p>}
       <div className="mt-3 flex justify-end gap-3">
         {isOwner && (
           <button
             onClick={() => onShowAttempts(caseRec.id)}
-            className="text-xs font-semibold text-purple-300 hover:text-purple-200"
+            className="text-xs font-semibold text-accent hover:text-accent-dark"
           >
             Attempts
           </button>
@@ -1478,7 +1468,7 @@ function CaseCard({
             }
           }}
           disabled={!scenario}
-          className="text-xs font-semibold text-blue-300 hover:text-blue-200 disabled:opacity-50"
+          className="text-xs font-semibold text-accent hover:text-accent-dark disabled:opacity-50"
         >
           Run case →
         </button>

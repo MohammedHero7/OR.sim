@@ -100,26 +100,23 @@ export default function ScenarioSelector() {
   const completedCount = allCards.filter((c) => scoreMap.has(c.scenario.id)).length;
 
   return (
-    <div className="min-h-screen bg-[#0A1212] flex flex-col">
+    <div className="min-h-screen bg-canvas flex flex-col">
       {/* Header — monitor status line */}
-      <div className="border-b border-[rgba(148,196,189,0.12)] px-5 sm:px-8 pt-8 pb-6">
-        <div className="max-w-6xl mx-auto">
+      <div className="border-b border-line pt-7 pb-5 bg-surface">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className="font-mono text-[11px] tracking-[0.25em] text-[#5E7A77] uppercase mb-2">
-                Case library
-              </div>
-              <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#E8F2F0] leading-none">
+              <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink leading-none">
                 Select a case
               </h1>
             </div>
-            <div className="font-mono text-xs text-[#5E7A77] flex items-center gap-4 pb-1">
+            <div className="tabular-nums text-xs text-ink-3 flex items-center gap-4 pb-1">
               <span>
-                <span className="text-[#9DB8B4]">{allCards.length}</span> CASES
+                <span className="text-ink-2">{allCards.length}</span> cases
               </span>
-              <span className="text-[rgba(148,196,189,0.25)]">|</span>
+              <span className="text-line-strong">|</span>
               <span>
-                <span className="text-[#2FE08A]">{completedCount}</span> COMPLETED
+                <span className="text-accent">{completedCount}</span> completed
               </span>
             </div>
           </div>
@@ -129,15 +126,15 @@ export default function ScenarioSelector() {
       <div className="flex-1 max-w-6xl mx-auto w-full px-5 sm:px-8 py-6">
         {/* Active scenario notice */}
         {isRunning && selectedScenario && (
-          <div className="mb-6 flex items-center gap-3 border border-[rgba(47,224,138,0.35)] bg-[rgba(47,224,138,0.07)] rounded-lg px-4 py-3">
+          <div className="mb-6 flex items-center gap-3 border border-accent/40 bg-accent-soft rounded-lg px-4 py-3">
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2FE08A] opacity-60" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#2FE08A]" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-60" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
             </span>
-            <span className="text-sm text-[#9FF0C8]">
-              Case in progress: <span className="font-semibold text-[#E8F2F0]">{selectedScenario.name}</span>
+            <span className="text-sm text-accent-dark">
+              Case in progress: <span className="font-semibold text-ink">{selectedScenario.name}</span>
             </span>
-            <ChevronRight size={16} className="text-[#2FE08A] ml-auto" />
+            <ChevronRight size={16} className="text-accent ml-auto" />
           </div>
         )}
 
@@ -175,10 +172,10 @@ export default function ScenarioSelector() {
           ))}
           {filtered.length === 0 && (
             <div className="col-span-full py-16 text-center">
-              <p className="font-mono text-sm text-[#5E7A77]">No cases in this system yet.</p>
+              <p className="tabular-nums text-sm text-ink-3">No cases in this system yet.</p>
               <button
                 onClick={() => setSelectedCategory('all')}
-                className="or-focus mt-3 text-sm text-[#33C5E8] hover:text-[#7FDCF2] transition-colors"
+                className="or-focus mt-3 text-sm text-info hover:text-info transition-colors"
               >
                 Show all systems
               </button>
@@ -212,8 +209,8 @@ function FilterChip({
       onClick={onClick}
       className={`or-focus group flex items-center gap-2 px-3.5 py-2 rounded-md text-[13px] font-medium border transition-all duration-150 ${
         active
-          ? 'bg-[#162424] text-[#E8F2F0] border-[rgba(148,196,189,0.35)]'
-          : 'bg-transparent text-[#7E9A96] border-[rgba(148,196,189,0.12)] hover:border-[rgba(148,196,189,0.3)] hover:text-[#C4D8D5]'
+          ? 'bg-accent-soft text-accent-dark border-accent'
+          : 'bg-surface text-ink-2 border-line hover:border-line-strong hover:text-ink-2'
       }`}
     >
       {color && (
@@ -223,7 +220,7 @@ function FilterChip({
         />
       )}
       {label}
-      <span className={`font-mono text-[10px] ${active ? 'text-[#9DB8B4]' : 'text-[#566F6C]'}`}>
+      <span className={`tabular-nums text-[11px] ${active ? 'text-ink-2' : 'text-ink-3'}`}>
         {count}
       </span>
     </button>
@@ -251,15 +248,15 @@ function ScenarioCard({
 
   return (
     <div
-      className={`group flex flex-col rounded-lg border overflow-hidden transition-all duration-200 bg-[#0F1A1A] ${
+      className={`group flex flex-col rounded-lg border overflow-hidden transition-all duration-200 bg-surface ${
         isActive
-          ? 'border-[rgba(47,224,138,0.5)]'
-          : 'border-[rgba(148,196,189,0.12)] hover:border-[rgba(148,196,189,0.28)] hover:bg-[#121F1F]'
+          ? 'border-accent'
+          : 'border-line hover:border-line-strong hover:bg-sunken'
       }`}
     >
       {/* Channel trace — the card's identity */}
       <div
-        className="relative h-9 border-b border-[rgba(148,196,189,0.1)] overflow-hidden"
+        className="chart-paper relative h-10 border-b border-line overflow-hidden"
         style={{ backgroundColor: `${channel.dim}0.05)` }}
         aria-hidden="true"
       >
@@ -284,7 +281,7 @@ function ScenarioCard({
           />
         </svg>
         <span
-          className="absolute top-1.5 right-2.5 font-mono text-[9px] tracking-[0.15em]"
+          className="absolute top-1 right-1.5 rounded bg-surface/90 px-1.5 leading-5 text-[11px] tracking-wide"
           style={{ color: `${channel.dim}0.8)` }}
         >
           {channel.label}
@@ -296,14 +293,14 @@ function ScenarioCard({
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-2">
             <span
-              className="font-mono text-[10px] tracking-[0.2em] uppercase"
+              className="text-[11px] tracking-wide uppercase"
               style={{ color: channel.color }}
             >
               {CATEGORY_LABELS[scenario.category] ?? scenario.category}
             </span>
             {isCustom && (
-              <span className="font-mono text-[9px] tracking-wider px-1.5 py-0.5 rounded-sm bg-[rgba(148,196,189,0.1)] text-[#9DB8B4]">
-                CUSTOM
+              <span className="tabular-nums text-[11px] px-1.5 py-0.5 rounded-sm bg-sunken text-ink-2">
+                Custom
               </span>
             )}
           </div>
@@ -312,7 +309,7 @@ function ScenarioCard({
 
         {/* Name + completion */}
         <div className="flex items-start justify-between gap-3 mb-1.5">
-          <h3 className="font-display font-bold text-[#E8F2F0] text-[15px] leading-snug flex-1">
+          <h3 className="font-display font-bold text-ink text-[15px] leading-snug flex-1">
             {scenario.name}
           </h3>
           {score && (
@@ -320,23 +317,23 @@ function ScenarioCard({
               className="flex items-center gap-1 flex-shrink-0 mt-0.5"
               title={`Best score: ${score.highestScore}`}
             >
-              <CheckCircle2 size={13} className="text-[#2FE08A]" />
-              <span className="font-mono text-xs font-semibold text-[#2FE08A]">
+              <CheckCircle2 size={13} className="text-accent" />
+              <span className="tabular-nums text-xs font-semibold text-accent">
                 {score.highestScore}
               </span>
             </div>
           )}
         </div>
-        <p className="text-[13px] text-[#7E9A96] leading-relaxed">{scenario.description}</p>
+        <p className="text-[13px] text-ink-3 leading-relaxed">{scenario.description}</p>
 
         {/* Patient chart line */}
-        <div className="mt-3 pt-3 border-t border-[rgba(148,196,189,0.08)] font-mono text-[11px] text-[#6B8783] flex items-center gap-2 flex-wrap">
-          <span className="text-[#9DB8B4]">{scenario.patientInfo.name}</span>
-          <span className="text-[rgba(148,196,189,0.25)]">/</span>
+        <div className="mt-3 pt-3 border-t border-line tabular-nums text-[11px] text-ink-3 flex items-center gap-2 flex-wrap">
+          <span className="text-ink-2">{scenario.patientInfo.name}</span>
+          <span className="text-line-strong">/</span>
           <span>{scenario.patientInfo.age}y</span>
-          <span className="text-[rgba(148,196,189,0.25)]">/</span>
+          <span className="text-line-strong">/</span>
           <span>{scenario.patientInfo.weight}kg</span>
-          <span className="text-[rgba(148,196,189,0.25)]">/</span>
+          <span className="text-line-strong">/</span>
           <span>ASA {['I', 'II', 'III', 'IV', 'V'][scenario.patientInfo.asa - 1] ?? scenario.patientInfo.asa}</span>
         </div>
 
@@ -345,7 +342,7 @@ function ScenarioCard({
           <button
             onClick={() => setExpanded(!expanded)}
             aria-expanded={expanded}
-            className="or-focus mt-2.5 self-start flex items-center gap-1.5 text-[11px] text-[#6B8783] hover:text-[#C4D8D5] transition-colors"
+            className="or-focus mt-2.5 self-start flex items-center gap-1.5 text-[11px] text-ink-3 hover:text-ink-2 transition-colors"
           >
             <Lightbulb size={11} />
             {expanded ? 'Hide hints' : `${scenario.hints.length} hint${scenario.hints.length > 1 ? 's' : ''}`}
@@ -354,8 +351,8 @@ function ScenarioCard({
         {expanded && (
           <ul className="mt-2 space-y-1.5">
             {scenario.hints.map((hint, i) => (
-              <li key={i} className="flex gap-2 text-xs text-[#D8C089] leading-relaxed">
-                <span className="font-mono text-[10px] text-[#8A7A4F] flex-shrink-0 mt-0.5">{i + 1}.</span>
+              <li key={i} className="flex gap-2 text-xs text-warn leading-relaxed">
+                <span className="tabular-nums text-[11px] text-warn flex-shrink-0 mt-0.5">{i + 1}.</span>
                 <span>{hint}</span>
               </li>
             ))}
@@ -363,16 +360,18 @@ function ScenarioCard({
         )}
 
         {/* Start */}
-        <button
-          onClick={onStart}
-          className={`or-focus mt-4 w-full py-2 rounded-md text-xs font-semibold tracking-wide transition-all duration-150 border ${
-            isActive
-              ? 'bg-[rgba(47,224,138,0.12)] border-[rgba(47,224,138,0.5)] text-[#2FE08A] hover:bg-[rgba(47,224,138,0.2)]'
-              : 'bg-transparent border-[rgba(148,196,189,0.2)] text-[#C4D8D5] hover:bg-[#2FE08A] hover:border-[#2FE08A] hover:text-[#06140D]'
-          }`}
-        >
-          {isActive ? 'Running — restart case' : 'Begin case'}
-        </button>
+        <div className="mt-auto pt-4">
+          <button
+            onClick={onStart}
+            className={`or-focus w-full h-10 rounded-md text-sm font-semibold transition-all duration-150 border ${
+              isActive
+                ? 'bg-accent-soft border-accent text-accent hover:bg-accent-soft'
+                : 'bg-accent border-accent text-white hover:bg-accent-dark'
+            }`}
+          >
+            {isActive ? 'Running: restart case' : 'Begin case'}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -390,12 +389,12 @@ function DifficultyMeter({ bars, color, label }: { bars: number; color: string; 
             className="w-[3px] rounded-sm"
             style={{
               height: 4 + i * 3,
-              backgroundColor: i <= bars ? color : 'rgba(148,196,189,0.15)',
+              backgroundColor: i <= bars ? color : '#D3DEE2',
             }}
           />
         ))}
       </div>
-      <span className="font-mono text-[9px] tracking-[0.15em]" style={{ color }}>
+      <span className="text-[11px] tracking-wide" style={{ color }}>
         {label}
       </span>
     </div>

@@ -13,11 +13,11 @@ const ASA: { value: PatientInfo['asa']; label: string; description: string }[] =
 const ALLERGY_SUGGESTIONS = ['NKDA', 'Penicillin', 'Cephalosporins', 'Latex', 'Sulfa', 'Morphine', 'Egg / soy', 'Chlorhexidine'];
 
 function bmiBand(bmi: number) {
-  if (bmi < 18.5) return { label: 'Underweight', color: '#F5B83D' };
-  if (bmi < 25) return { label: 'Normal', color: '#2FE08A' };
-  if (bmi < 30) return { label: 'Overweight', color: '#9DB8B4' };
-  if (bmi < 40) return { label: 'Obese', color: '#F5B83D' };
-  return { label: 'Morbidly obese', color: '#FF5A66' };
+  if (bmi < 18.5) return { label: 'Underweight', color: '#8A5800' };
+  if (bmi < 25) return { label: 'Normal', color: '#0A6C7D' };
+  if (bmi < 30) return { label: 'Overweight', color: '#3B535E' };
+  if (bmi < 40) return { label: 'Obese', color: '#8A5800' };
+  return { label: 'Morbidly obese', color: '#BE1E2D' };
 }
 
 export default function PatientStep({ draft, setDraft, showErrors }: StepProps) {
@@ -62,8 +62,8 @@ export default function PatientStep({ draft, setDraft, showErrors }: StepProps) 
             <NumberInput id="sb-ht" value={p.height} min={1} max={250} unit="cm" invalid={!!htErr} onChange={(v) => set({ height: Math.round(v) })} />
           </Field>
           <Field label="BMI">
-            <div className="flex h-[38px] items-center gap-2 rounded-md border border-[rgba(148,196,189,0.12)] px-3">
-              <span className="font-mono text-sm tabular-nums text-[#E8F2F0]">{bmi > 0 ? bmi.toFixed(1) : '—'}</span>
+            <div className="flex h-[38px] items-center gap-2 rounded-md border border-line px-3">
+              <span className="tabular-nums text-sm text-ink">{bmi > 0 ? bmi.toFixed(1) : '—'}</span>
               {band && <span className="text-[11px]" style={{ color: band.color }}>{band.label}</span>}
             </div>
           </Field>
@@ -78,8 +78,8 @@ export default function PatientStep({ draft, setDraft, showErrors }: StepProps) 
           onChange={(v) => set({ asa: v })}
           options={ASA.map((a) => ({ value: a.value, label: `ASA ${a.label}`, title: a.description }))}
         />
-        <p className="mt-2 text-xs text-[#7E9A96]">
-          <span className="font-mono text-[#9DB8B4]">ASA {asa.label}</span> — {asa.description}
+        <p className="mt-2 text-xs text-ink-3">
+          <span className="tabular-nums text-ink-2">ASA {asa.label}</span> — {asa.description}
         </p>
       </Section>
 

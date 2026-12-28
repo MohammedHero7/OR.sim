@@ -62,29 +62,29 @@ export default function SignInPanel() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0A1212] flex items-center justify-center p-4">
-      <div className="bg-[#0F1A1A] border border-[rgba(148,196,189,0.14)] rounded-xl max-w-md w-full p-6 sm:p-8">
+    <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
+      <div className="bg-surface border border-line rounded-xl max-w-md w-full p-6 sm:p-8">
         <div className="text-center mb-6">
           <svg viewBox="0 0 240 28" className="w-44 h-7 mx-auto mb-3" aria-hidden="true">
             <path
               d="M0,16 L40,16 L45,4 L50,26 L55,16 L100,16 L105,4 L110,26 L115,16 L160,16 L165,4 L170,26 L175,16 L240,16"
               fill="none"
-              stroke="#2FE08A"
+              stroke="#0A6C7D"
               strokeWidth="1.5"
               className="or-trace-slow"
             />
           </svg>
-          <h1 className="font-display text-2xl font-bold text-[#E8F2F0]">MedSick</h1>
-          <p className="font-mono text-[10px] tracking-[0.25em] text-[#5E7A77] mt-1">ANESTHESIA OR SIMULATOR</p>
+          <h1 className="font-display text-2xl font-bold text-ink">MedSick</h1>
+          <p className="text-[11px] tracking-wide text-ink-3 mt-1">Anesthesia OR simulator</p>
         </div>
 
         {inviteCode && (
-          <div className="mb-5 rounded-lg border border-[rgba(51,197,232,0.35)] bg-[rgba(51,197,232,0.07)] p-3 text-sm">
-            <div className="font-semibold text-[#7FDCF2]">You have been invited to a group</div>
-            <div className="text-[#C4E8F2]">
+          <div className="mb-5 rounded-lg border border-info/40 bg-info-soft p-3 text-sm">
+            <div className="font-semibold text-info">You have been invited to a group</div>
+            <div className="text-ink-2">
               {inviteGroupName ? `Group: "${inviteGroupName}"` : `Invite code: ${inviteCode}`}
               <br />
-              <span className="text-xs text-[#7FB8C8]">
+              <span className="text-xs text-ink-3">
                 Sign in with Google to join — you'll choose your display name next.
               </span>
             </div>
@@ -94,55 +94,55 @@ export default function SignInPanel() {
         <button
           onClick={onGoogle}
           disabled={busy}
-          className="or-focus w-full flex items-center justify-center gap-3 bg-[#E8F2F0] hover:bg-white text-[#0A1212] border border-transparent rounded-lg py-2.5 px-4 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="or-focus w-full flex items-center justify-center gap-3 bg-surface hover:bg-sunken text-ink border border-line-strong rounded-lg py-2.5 px-4 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <GoogleLogo />
           Continue with Google
         </button>
 
-        <div className="my-5 flex items-center gap-3 font-mono text-[10px] tracking-widest text-[#5E7A77]">
-          <div className="flex-1 h-px bg-[rgba(148,196,189,0.14)]" />
-          OR
-          <div className="flex-1 h-px bg-[rgba(148,196,189,0.14)]" />
+        <div className="my-5 flex items-center gap-3 tabular-nums text-[11px] text-ink-3">
+          <div className="flex-1 h-px bg-line" />
+          or
+          <div className="flex-1 h-px bg-line" />
         </div>
 
         <div>
-          <label className="font-mono text-[10px] text-[#7E9A96] uppercase tracking-[0.2em]">
-            Continue as Guest
+          <label className="text-[13px] font-medium text-ink-2">
+            Continue as guest
           </label>
           <div className="mt-1.5 flex gap-2">
             <div className="flex-1 relative">
-              <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5E7A77]" />
+              <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !busy && onGuest()}
                 placeholder="Your name"
-                className="w-full pl-9 pr-3 py-2 text-sm bg-[#0A1212] text-[#E8F2F0] placeholder-[#5E7A77] border border-[rgba(148,196,189,0.2)] rounded-lg focus:outline-none focus:border-[#2FE08A] transition-colors"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-canvas text-ink placeholder-ink-3 border border-line rounded-lg focus:outline-none focus:border-accent transition-colors"
               />
             </div>
             <button
               onClick={onGuest}
               disabled={busy}
-              className="or-focus px-4 py-2 disabled:opacity-50 bg-[rgba(47,224,138,0.12)] hover:bg-[#2FE08A] border border-[rgba(47,224,138,0.5)] text-[#2FE08A] hover:text-[#06140D] text-sm font-semibold rounded-lg transition-colors"
+              className="or-focus px-4 py-2 disabled:opacity-50 bg-accent-soft hover:bg-accent border border-accent text-accent hover:text-white text-sm font-semibold rounded-lg transition-colors"
             >
               Enter
             </button>
           </div>
           {inviteCode ? (
-            <p className="mt-2 text-xs text-[#6B8783]">
+            <p className="mt-2 text-xs text-ink-3">
               Guests can't join groups — sign in with Google above to join "{inviteGroupName ?? 'this group'}".
             </p>
           ) : (
-            <p className="mt-2 text-xs text-[#6B8783]">
+            <p className="mt-2 text-xs text-ink-3">
               Guest mode keeps everything in your browser. To create or join groups, sign in with Google.
             </p>
           )}
         </div>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-[rgba(255,90,102,0.4)] bg-[rgba(255,90,102,0.08)] p-2.5 text-sm text-[#FF8A92]">
+          <div className="mt-4 rounded-lg border border-danger/40 bg-danger-soft p-2.5 text-sm text-danger">
             {error}
           </div>
         )}

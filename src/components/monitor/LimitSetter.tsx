@@ -1,9 +1,9 @@
-
 import { useState } from 'react';
-import { X, ChevronUp, ChevronDown } from 'lucide-react';
+import { X, Minus, Plus } from 'lucide-react';
 
 interface LimitSetterProps {
   label: string;
+  unit: string;
   low: number;
   high: number;
   onClose: () => void;
@@ -15,86 +15,69 @@ interface LimitSetterProps {
 }
 
 export default function LimitSetter({
-  label, low: initialLow, high: initialHigh, onClose, onSave, min = 0, max = 300, step = 1, noHigh = false
+  label, unit, low: initialLow, high: initialHigh, onClose, onSave, min = 0, max = 300, step = 1, noHigh = false
 }: LimitSetterProps) {
   const [low, setLow] = useState(initialLow);
   const [high, setHigh] = useState(initialHigh);
 
   return (
-    <div className="absolute inset-0 z-[1000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-xs overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b border-gray-800">
-          <h3 className="text-white font-bold uppercase tracking-widest text-sm">Set Limits: {label}</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
-            <X size={20} />
+    <div className="absolute inset-0 z-[60] bg-black/70 flex items-center justify-center p-4">
+      <div role="dialog" aria-label={`${label} alarm limits`} className="bg-surface text-ink rounded-lg shadow-2xl w-full max-w-xs">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+          <h3 className="font-semibold text-base">{label} alarm limits</h3>
+          <button onClick={onClose} aria-label="Close" className="or-focus text-ink-3 hover:text-ink transition-colors">
+            <X size={18} />
           </button>
         </div>
 
-        <div className="p-6 space-y-8">
-          {/* High Limit */}
+        <div className="p-4 space-y-4">
           {!noHigh && (
-            <div className="space-y-3">
-              <div className="flex justify-between text-xs text-red-400 font-bold tracking-wider">
-                <span>HIGH LIMIT</span>
-                <span>{high}</span>
-              </div>
-              <div className="flex items-center gap-4">
-                <button 
-                  onClick={() => setHigh(h => Math.max(low + step, h - step))}
-                  className="flex-1 h-12 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-gray-700 text-white"
-                >
-                  <ChevronDown size={24} />
-                </button>
-                <button 
-                  onClick={() => setHigh(h => Math.min(max, h + step))}
-                  className="flex-1 h-12 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-gray-700 text-white"
-                >
-                  <ChevronUp size={24} />
-                </button>
-              </div>
-            </div>
+            <Stepper
+              label="Upper limit" value={high} unit={unit}
+              onDown={() => setHigh((h) => Math.max(low + step, h - step))}
+              onUp={() => setHigh((h) => Math.min(max, h + step))}
+            />
           )}
-
-          {/* Low Limit */}
-          <div className="space-y-3">
-            <div className="flex justify-between text-xs text-cyan-400 font-bold tracking-wider">
-              <span>LOW LIMIT</span>
-              <span>{low}</span>
-            </div>
-            <div className="flex items-center gap-4">
-              <button 
-                onClick={() => setLow(l => Math.max(min, l - step))}
-                className="flex-1 h-12 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-gray-700 text-white"
-              >
-                <ChevronDown size={24} />
-              </button>
-              <button 
-                onClick={() => setLow(l => Math.min(!noHigh ? high - step : max, l + step))}
-                className="flex-1 h-12 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-gray-700 text-white"
-              >
-                <ChevronUp size={24} />
-              </button>
-            </div>
-          </div>
+          <Stepper
+            label="Lower limit" value={low} unit={unit}
+            onDown={() => setLow((l) => Math.max(min, l - step))}
+            onUp={() => setLow((l) => Math.min(!noHigh ? high - step : max, l + step))}
+          />
         </div>
 
-        <div className="p-4 bg-gray-950/50 flex gap-2">
-          <button 
+        <div className="px-4 pb-4 flex gap-2">
+          <button
             onClick={onClose}
-            className="flex-1 py-3 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg transition-colors text-sm font-bold"
+            className="or-focus flex-1 h-10 border border-line-strong hover:bg-sunken text-ink-2 rounded-md transition-colors text-sm font-medium"
           >
-            CANCEL
+            Cancel
           </button>
-          <button 
+          <button
             onClick={() => {
               onSave(low, high);
               onClose();
             }}
-            className="flex-1 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors text-sm font-bold shadow-lg shadow-blue-900/20"
+            className="or-focus flex-1 h-10 bg-accent hover:bg-accent-dark text-white rounded-md transition-colors text-sm font-semibold"
           >
-            CONFIRM
+            Save limits
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function Stepper({ label, value, unit, onDown, onUp }: { label: string; value: number; unit: string; onDown: () => void; onUp: () => void }) {
+  const btn = 'or-focus h-11 w-14 border border-line-strong rounded-md flex items-center justify-center text-ink hover:bg-sunken';
+  return (
+    <div>
+      <div className="text-sm text-ink-2 mb-1.5">{label}</div>
+      <div className="flex items-center justify-between gap-3">
+        <button onClick={onDown} aria-label={`Lower the ${label.toLowerCase()}`} className={btn}><Minus size={18} /></button>
+        <div className="font-monitor text-2xl">
+          {value} <span className="font-sans text-xs font-normal text-ink-3">{unit}</span>
+        </div>
+        <button onClick={onUp} aria-label={`Raise the ${label.toLowerCase()}`} className={btn}><Plus size={18} /></button>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { Pill, Wind, Settings, Gauge } from 'lucide-react';
 import MedicationPanel from './MedicationPanel';
 import AirwayPanel from './AirwayPanel';
 import VentilatorPanel from './VentilatorPanel';
-import { DarkSlider, Toggle, DarkSelect } from './controls';
+import { SliderRow, Toggle, SelectBox } from './controls';
 import { useSim } from '../../context/SimulationContext';
 import { PatientState } from '../../types';
 
@@ -15,34 +15,36 @@ export default function InterventionsConsole() {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; subtle?: string }[] = [
     { id: 'medications', label: 'Medications', icon: <Pill size={13} /> },
-    { id: 'airway', label: 'Airway & Resus', icon: <Wind size={13} /> },
+    { id: 'airway', label: 'Airway and resus', icon: <Wind size={13} /> },
     {
       id: 'ventilator',
-      label: 'Ventilator / Gas',
+      label: 'Ventilator',
       icon: <Gauge size={13} />,
       subtle: patientState.isIntubated ? undefined : 'intubate first',
     },
-    { id: 'settings', label: 'Settings', icon: <Settings size={13} /> },
+    { id: 'settings', label: 'Instructor', icon: <Settings size={13} /> },
   ];
 
   return (
-    <div className="h-full flex flex-col bg-[#0A1212]">
+    <div className="h-full flex flex-col bg-canvas">
       {/* Tab bar */}
-      <div className="flex border-b border-white/10 bg-black/30 overflow-x-auto flex-shrink-0">
+      <div role="tablist" aria-label="Interventions" className="flex border-b border-line bg-surface overflow-x-auto no-scrollbar flex-shrink-0">
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs font-semibold transition-colors border-b-2 whitespace-nowrap
+            className={`or-focus flex items-center gap-1.5 px-3 sm:px-4 h-11 text-[13px] font-semibold transition-colors border-b-2 whitespace-nowrap
               ${activeTab === tab.id
-                ? 'border-emerald-400 text-emerald-300 bg-white/[0.04]'
-                : 'border-transparent text-gray-500 hover:text-gray-300 hover:bg-white/[0.03]'
+                ? 'border-accent text-accent'
+                : 'border-transparent text-ink-2 hover:text-ink hover:bg-sunken'
               }`}
           >
             {tab.icon}
             {tab.label}
             {tab.subtle && (
-              <span className="text-xs text-amber-400 font-normal italic">· {tab.subtle}</span>
+              <span className="text-xs font-normal text-warn">({tab.subtle})</span>
             )}
           </button>
         ))}
@@ -75,12 +77,12 @@ function PhysiologySettings() {
   const { patientState, updatePatientState } = useSim();
 
   const fields: { key: keyof PatientState; label: string; min: number; max: number }[] = [
-    { key: 'hr', label: 'Heart Rate (bpm)', min: 0, max: 220 },
+    { key: 'hr', label: 'Heart rate (bpm)', min: 0, max: 220 },
     { key: 'bpSys', label: 'Systolic BP (mmHg)', min: 0, max: 220 },
     { key: 'bpDia', label: 'Diastolic BP (mmHg)', min: 0, max: 140 },
-    { key: 'spo2', label: 'SpO2 (%)', min: 0, max: 100 },
-    { key: 'etco2', label: 'EtCO2 (mmHg)', min: 0, max: 120 },
-    { key: 'rr', label: 'Respiratory Rate', min: 0, max: 50 },
+    { key: 'spo2', label: 'SpO₂ (%)', min: 0, max: 100 },
+    { key: 'etco2', label: 'EtCO₂ (mmHg)', min: 0, max: 120 },
+    { key: 'rr', label: 'Respiratory rate (/min)', min: 0, max: 50 },
     { key: 'bis', label: 'BIS', min: 0, max: 100 },
     { key: 'temp', label: 'Temperature (°C)', min: 30, max: 43 },
     { key: 'tof', label: 'TOF (0-4)', min: 0, max: 4 },
@@ -88,14 +90,14 @@ function PhysiologySettings() {
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-emerald-400/80 font-semibold uppercase tracking-widest flex items-center gap-1.5">
+      <p className="text-sm text-ink font-semibold flex items-center gap-1.5">
         <Settings size={12} />
-        Manual Override / Instructor Controls
+        Set the patient's state by hand
       </p>
 
-      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 grid grid-cols-2 gap-x-6 gap-y-4">
+      <div className="rounded-lg border border-line bg-surface p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-4">
         {fields.map(({ key, label, min, max }) => (
-          <DarkSlider
+          <SliderRow
             key={key}
             label={label}
             min={min}
@@ -109,8 +111,8 @@ function PhysiologySettings() {
 
       {/* Rhythm selector */}
       <div>
-        <label className="block text-xs text-gray-400 mb-1.5 tracking-wide">ECG Rhythm</label>
-        <DarkSelect
+        <label className="block text-[13px] text-ink-2 mb-1.5">ECG rhythm</label>
+        <SelectBox
           value={patientState.rhythm}
           onChange={(v) => updatePatientState({ rhythm: v as PatientState['rhythm'] })}
         >
@@ -123,18 +125,18 @@ function PhysiologySettings() {
           <option value="asystole">Asystole</option>
           <option value="peaked_t">Peaked T-waves (Hyperkalemia)</option>
           <option value="st_elevation">ST Elevation (STEMI)</option>
-        </DarkSelect>
+        </SelectBox>
       </div>
 
       {/* Boolean toggles */}
-      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 grid grid-cols-2 gap-3">
+      <div className="rounded-lg border border-line bg-surface p-4 grid grid-cols-2 xl:grid-cols-4 gap-3">
         {(
           [
             { key: 'isApneic', label: 'Apneic' },
             { key: 'isIntubated', label: 'Intubated' },
             { key: 'isParalyzed', label: 'Paralyzed' },
             { key: 'isMasked', label: 'Masked' },
-            { key: 'isArrested', label: 'Cardiac Arrest' },
+            { key: 'isArrested', label: 'Cardiac arrest' },
             { key: 'fasciculations', label: 'Fasciculations' },
             { key: 'seizures', label: 'Seizures' },
             { key: 'preoxygenated', label: 'Pre-oxygenated' },
@@ -145,7 +147,7 @@ function PhysiologySettings() {
               checked={Boolean(patientState[key])}
               onChange={(v) => updatePatientState({ [key]: v })}
             />
-            <span className="text-xs text-gray-300">{label}</span>
+            <span className="text-[13px] text-ink-2">{label}</span>
           </label>
         ))}
       </div>

@@ -1,8 +1,8 @@
 import React from 'react';
 import { ChevronDown } from 'lucide-react';
 
-/** Dark HUD-styled slider row with label + live value readout. */
-export function DarkSlider({
+/** Slider row with label + live value readout. */
+export function SliderRow({
   label,
   unit,
   min,
@@ -11,7 +11,7 @@ export function DarkSlider({
   value,
   onChange,
   disabled,
-  accent = '#2FE08A',
+  accent = '#0A6C7D',
   decimals,
 }: {
   label: string;
@@ -29,10 +29,10 @@ export function DarkSlider({
   const dp = decimals ?? (Number.isInteger(step) ? 0 : 1);
   return (
     <div className={disabled ? 'opacity-50' : ''}>
-      <div className="flex justify-between items-baseline text-xs text-gray-400 mb-1.5">
-        <span className="tracking-wide">{label}</span>
-        <span className="font-mono text-gray-100 font-semibold tabular-nums">
-          {value.toFixed(dp)} <span className="text-gray-500">{unit}</span>
+      <div className="flex justify-between items-baseline text-[13px] text-ink-2 mb-1.5">
+        <span>{label}</span>
+        <span className="text-ink font-semibold tabular-nums">
+          {value.toFixed(dp)} <span className="font-normal text-ink-3">{unit}</span>
         </span>
       </div>
       <input
@@ -43,6 +43,7 @@ export function DarkSlider({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(parseFloat(e.target.value))}
+        aria-label={label}
         className="or-slider"
         style={{ ['--accent' as string]: accent, ['--fill' as string]: `${pct}%` }}
       />
@@ -50,12 +51,12 @@ export function DarkSlider({
   );
 }
 
-/** Dark HUD-styled toggle switch — replaces native checkboxes. */
+/** Toggle switch — replaces native checkboxes. */
 export function Toggle({
   checked,
   onChange,
   disabled,
-  accent = '#2FE08A',
+  accent = '#0A6C7D',
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
@@ -69,26 +70,25 @@ export function Toggle({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="relative w-9 h-5 rounded-full border flex-shrink-0 transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
+      className="or-focus relative w-9 h-5 rounded-full border flex-shrink-0 transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
       style={{
-        background: checked ? `${accent}33` : 'rgba(255,255,255,0.08)',
-        borderColor: checked ? accent : 'rgba(255,255,255,0.15)',
+        background: checked ? accent : '#D3DEE2',
+        borderColor: checked ? accent : '#AFC0C7',
       }}
     >
       <span
         className="absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full transition-transform duration-150"
         style={{
           transform: checked ? 'translateX(16px)' : 'translateX(0)',
-          background: checked ? accent : '#94a3b8',
-          boxShadow: checked ? `0 0 6px ${accent}` : 'none',
+          background: checked ? '#FFFFFF' : '#566C77',
         }}
       />
     </button>
   );
 }
 
-/** Dark HUD-styled <select> wrapper with custom chevron. */
-export function DarkSelect({
+/** <select> wrapper with custom chevron. */
+export function SelectBox({
   value,
   onChange,
   children,
@@ -104,13 +104,13 @@ export function DarkSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`or-select w-full text-xs rounded-lg px-3 py-2 pr-8 appearance-none cursor-pointer ${className}`}
+        className={`or-select w-full text-[13px] rounded-md px-3 py-2 pr-8 appearance-none cursor-pointer ${className}`}
       >
         {children}
       </select>
       <ChevronDown
         size={13}
-        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500"
+        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3"
       />
     </div>
   );

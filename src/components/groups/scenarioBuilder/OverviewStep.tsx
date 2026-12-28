@@ -73,13 +73,13 @@ export default function OverviewStep({ draft, setDraft, showErrors }: StepProps)
                 onClick={() => setDraft((d) => ({ ...d, category: cat }))}
                 className="or-focus relative overflow-hidden rounded-lg border p-3 text-left transition-colors"
                 style={{
-                  borderColor: active ? ch.color : 'rgba(148,196,189,0.12)',
-                  backgroundColor: active ? `${ch.dim}0.08)` : '#0F1A1A',
+                  borderColor: active ? ch.color : '#D3DEE2',
+                  backgroundColor: active ? `${ch.dim}0.08)` : '#FFFFFF',
                 }}
               >
                 <Trace path={ch.path} color={ch.color} dim={ch.dim} className={`mb-2 h-5 w-full ${active ? '' : 'opacity-50'}`} />
-                <div className="text-sm font-semibold text-[#E8F2F0]">{CATEGORY_LABELS[cat]}</div>
-                <div className="text-[11px] text-[#6B8783]">{CATEGORY_BLURBS[cat]}</div>
+                <div className="text-sm font-semibold text-ink">{CATEGORY_LABELS[cat]}</div>
+                <div className="text-[11px] text-ink-3">{CATEGORY_BLURBS[cat]}</div>
               </button>
             );
           })}
@@ -100,15 +100,15 @@ export default function OverviewStep({ draft, setDraft, showErrors }: StepProps)
                 onClick={() => setDraft((d) => ({ ...d, difficulty: level }))}
                 className="or-focus rounded-lg border p-3 text-left transition-colors"
                 style={{
-                  borderColor: active ? meta.color : 'rgba(148,196,189,0.12)',
-                  backgroundColor: active ? `${meta.color}12` : '#0F1A1A',
+                  borderColor: active ? meta.color : '#D3DEE2',
+                  backgroundColor: active ? `${meta.color}12` : '#FFFFFF',
                 }}
               >
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-sm font-semibold capitalize text-[#E8F2F0]">{level}</span>
+                  <span className="text-sm font-semibold capitalize text-ink">{level}</span>
                   <DifficultyMeter bars={meta.bars} color={meta.color} />
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#6B8783]">{DIFFICULTY_BLURBS[level]}</p>
+                <p className="text-[11px] leading-relaxed text-ink-3">{DIFFICULTY_BLURBS[level]}</p>
               </button>
             );
           })}

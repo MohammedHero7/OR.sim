@@ -15,8 +15,8 @@ export function StepHeader({ eyebrow, title, description, action }: {
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 max-w-2xl">
         <div className={`${eyebrowCls} mb-1.5`}>{eyebrow}</div>
-        <h2 className="font-display text-2xl font-bold leading-tight text-[#E8F2F0]">{title}</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-[#7E9A96]">{description}</p>
+        <h2 className="font-display text-2xl font-bold leading-tight text-ink">{title}</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-ink-3">{description}</p>
       </div>
       {action}
     </div>
@@ -34,8 +34,8 @@ export function Section({ title, description, action, children, className = '' }
     <section className={`mb-7 ${className}`}>
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-[#E8F2F0]">{title}</h3>
-          {description && <p className="mt-0.5 text-xs leading-relaxed text-[#6B8783]">{description}</p>}
+          <h3 className="text-sm font-semibold text-ink">{title}</h3>
+          {description && <p className="mt-0.5 text-xs leading-relaxed text-ink-3">{description}</p>}
         </div>
         {action}
       </div>
@@ -56,16 +56,16 @@ export function Field({ label, htmlFor, hint, error, aside, children, className 
   return (
     <div className={className}>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <label htmlFor={htmlFor} className="text-xs font-medium tracking-wide text-[#9DB8B4]">
+        <label htmlFor={htmlFor} className="text-xs font-medium tracking-wide text-ink-2">
           {label}
         </label>
-        {aside && <span className="font-mono text-[10px] text-[#566F6C]">{aside}</span>}
+        {aside && <span className="tabular-nums text-[11px] text-ink-3">{aside}</span>}
       </div>
       {children}
       {error ? (
-        <p className="mt-1.5 text-xs text-[#FF8A93]" role="alert">{error}</p>
+        <p className="mt-1.5 text-xs text-danger" role="alert">{error}</p>
       ) : hint ? (
-        <p className="mt-1.5 text-xs leading-relaxed text-[#5E7A77]">{hint}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-ink-3">{hint}</p>
       ) : null}
     </div>
   );
@@ -100,13 +100,13 @@ export function Select({ value, onChange, children, id, ariaLabel, invalid, clas
         aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`or-select or-focus w-full cursor-pointer appearance-none rounded-md pr-8 text-[#E8F2F0] transition-colors ${
+        className={`or-select or-focus w-full cursor-pointer appearance-none rounded-md pr-8 text-ink transition-colors ${
           compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-sm'
-        } ${invalid ? '!border-[rgba(255,90,102,0.6)]' : ''}`}
+        } ${invalid ? '!border-danger' : ''}`}
       >
         {children}
       </select>
-      <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5E7A77]" />
+      <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
     </div>
   );
 }
@@ -163,12 +163,12 @@ export function NumberInput({ value, onChange, min, max, step = 1, unit, scale =
           onChange(next);
           setDraft(tidy(next * scale));
         }}
-        className={`${inputCls} font-mono tabular-nums ${compact ? 'py-1.5 text-xs' : ''} ${unit ? 'pr-14' : ''} ${
+        className={`${inputCls} tabular-nums ${compact ? 'py-1.5 text-xs' : ''} ${unit ? 'pr-14' : ''} ${
           invalid ? inputInvalidCls : ''
         }`}
       />
       {unit && (
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#5E7A77]">
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 tabular-nums text-[11px] text-ink-3">
           {unit}
         </span>
       )}
@@ -189,7 +189,7 @@ export function ClockInput({ value, onChange, id, ariaLabel }: {
 
   return (
     <div className="flex items-stretch gap-1">
-      <button type="button" onClick={() => nudge(-15)} className="or-focus rounded-md border border-[rgba(148,196,189,0.18)] px-2 text-[#7E9A96] hover:bg-[#162424] hover:text-[#E8F2F0]" aria-label="15 seconds earlier">
+      <button type="button" onClick={() => nudge(-15)} className="or-focus rounded-md border border-line px-2 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="15 seconds earlier">
         <Minus size={13} />
       </button>
       <div className="w-[5.5rem]">
@@ -217,10 +217,10 @@ export function ClockInput({ value, onChange, id, ariaLabel }: {
               setDraft(formatClock(next));
             }
           }}
-          className={`${inputCls} text-center font-mono tabular-nums ${invalid ? inputInvalidCls : ''}`}
+          className={`${inputCls} text-center tabular-nums ${invalid ? inputInvalidCls : ''}`}
         />
       </div>
-      <button type="button" onClick={() => nudge(15)} className="or-focus rounded-md border border-[rgba(148,196,189,0.18)] px-2 text-[#7E9A96] hover:bg-[#162424] hover:text-[#E8F2F0]" aria-label="15 seconds later">
+      <button type="button" onClick={() => nudge(15)} className="or-focus rounded-md border border-line px-2 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="15 seconds later">
         <Plus size={13} />
       </button>
     </div>
@@ -240,7 +240,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`${full ? 'flex w-full' : 'inline-flex'} rounded-md border border-[rgba(148,196,189,0.16)] bg-[#0d1a17] p-0.5`}
+      className={`${full ? 'flex w-full' : 'inline-flex'} rounded-md border border-line bg-surface p-0.5`}
     >
       {options.map((o) => {
         const active = o.value === value;
@@ -254,8 +254,8 @@ export function Segmented<T extends string | number>({ options, value, onChange,
             onClick={() => onChange(o.value)}
             className={`or-focus ${full ? 'flex-1' : ''} rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${
               active
-                ? 'bg-[#1B2D2C] text-[#E8F2F0] shadow-[inset_0_0_0_1px_rgba(148,196,189,0.28)]'
-                : 'text-[#7E9A96] hover:text-[#C4D8D5]'
+                ? 'bg-accent-soft text-ink shadow-[inset_0_0_0_1px_#AFC0C7]'
+                : 'text-ink-3 hover:text-ink-2'
             }`}
           >
             {o.label}
@@ -290,9 +290,9 @@ export function ChipInput({ values, onChange, placeholder, suggestions = [], exc
     <div>
       <div className={`${inputCls} flex min-h-[40px] flex-wrap items-center gap-1.5 !py-1.5`}>
         {values.map((v) => (
-          <span key={v} className="inline-flex items-center gap-1 rounded bg-[#1B2D2C] py-0.5 pl-2 pr-1 text-xs text-[#E8F2F0]">
+          <span key={v} className="inline-flex items-center gap-1 rounded bg-accent-soft py-0.5 pl-2 pr-1 text-xs text-ink">
             {v}
-            <button type="button" onClick={() => onChange(values.filter((x) => x !== v))} className="rounded p-0.5 text-[#7E9A96] hover:bg-white/10 hover:text-white" aria-label={`Remove ${v}`}>
+            <button type="button" onClick={() => onChange(values.filter((x) => x !== v))} className="rounded p-0.5 text-ink-3 hover:bg-line hover:text-white" aria-label={`Remove ${v}`}>
               <X size={11} />
             </button>
           </span>
@@ -317,7 +317,7 @@ export function ChipInput({ values, onChange, placeholder, suggestions = [], exc
             }
           }}
           placeholder={values.length ? '' : placeholder}
-          className="min-w-[8rem] flex-1 bg-transparent py-0.5 text-sm text-[#E8F2F0] placeholder-[#4F6866] outline-none"
+          className="min-w-[8rem] flex-1 bg-transparent py-0.5 text-sm text-ink placeholder-ink-3 outline-none"
         />
       </div>
       {suggestions.length > 0 && (
@@ -329,7 +329,7 @@ export function ChipInput({ values, onChange, placeholder, suggestions = [], exc
                 key={s}
                 type="button"
                 onClick={() => add(s)}
-                className="or-focus inline-flex items-center gap-1 rounded border border-dashed border-[rgba(148,196,189,0.22)] px-2 py-0.5 text-[11px] text-[#7E9A96] transition-colors hover:border-[rgba(148,196,189,0.45)] hover:text-[#C4D8D5]"
+                className="or-focus inline-flex items-center gap-1 rounded border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-ink-3 transition-colors hover:border-line-strong hover:text-ink-2"
               >
                 <Plus size={10} /> {s}
               </button>
@@ -350,12 +350,12 @@ export function DifficultyMeter({ bars, color, label }: { bars: number; color: s
           <span
             key={i}
             className="w-[3px] rounded-sm"
-            style={{ height: 4 + i * 3, backgroundColor: i <= bars ? color : 'rgba(148,196,189,0.15)' }}
+            style={{ height: 4 + i * 3, backgroundColor: i <= bars ? color : '#D3DEE2' }}
           />
         ))}
       </div>
       {label && (
-        <span className="font-mono text-[9px] tracking-[0.15em]" style={{ color }}>
+        <span className="text-[11px] tracking-wide" style={{ color }}>
           {label}
         </span>
       )}

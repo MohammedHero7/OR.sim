@@ -50,7 +50,7 @@ interface EtCO2CanvasProps {
   height?: number;
 }
 
-const COLOR = '#FFEB3B';
+const COLOR = '#FFE14D';
 const GRID  = 'rgba(255,235,59,0.07)';
 
 const PX_PER_MM    = 4;

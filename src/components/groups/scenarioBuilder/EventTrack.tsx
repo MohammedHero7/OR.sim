@@ -131,7 +131,7 @@ export default function EventTrack({ events, selectedId, cursor, onSelect, onMov
           height: MARKER_PX - 2,
           borderColor: meta.color,
           background: selected ? meta.color : `${meta.color}22`,
-          color: selected ? '#06140D' : meta.color,
+          color: selected ? '#FFFFFF' : meta.color,
           boxShadow: selected ? `0 0 0 3px ${meta.color}33, 0 0 12px ${meta.color}66` : undefined,
           cursor: drag?.id === evt.id ? 'grabbing' : 'grab',
         }}
@@ -139,8 +139,8 @@ export default function EventTrack({ events, selectedId, cursor, onSelect, onMov
         <EventIcon type={evt.type} size={13} />
         {selected && (
           <span
-            className="pointer-events-none absolute -top-[18px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded px-1 font-mono text-[10px] font-semibold"
-            style={{ background: meta.color, color: '#06140D' }}
+            className="pointer-events-none absolute -top-[18px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded px-1 tabular-nums text-[11px] font-semibold"
+            style={{ background: meta.color, color: '#FFFFFF' }}
           >
             {formatClock(evt.atSeconds)}
           </span>
@@ -150,23 +150,23 @@ export default function EventTrack({ events, selectedId, cursor, onSelect, onMov
   };
 
   return (
-    <div className="select-none rounded-lg border border-[rgba(148,196,189,0.14)] bg-[#0B1515]">
+    <div className="select-none rounded-lg border border-line bg-sunken">
       <div className="flex">
         {/* Lane labels */}
-        <div className="w-16 flex-shrink-0 border-r sm:w-[88px] border-[rgba(148,196,189,0.1)] font-mono text-[10px] uppercase tracking-[0.14em] text-[#5E7A77]">
-          <div className="h-8 border-b border-[rgba(148,196,189,0.1)]" />
+        <div className="w-16 flex-shrink-0 border-r sm:w-[88px] border-line text-[11px] uppercase tracking-wide text-ink-3">
+          <div className="h-8 border-b border-line" />
           <div className="flex items-center px-2 sm:px-3" style={{ height: schedHeight }}>Timed</div>
-          <div className="flex items-center border-t border-[rgba(148,196,189,0.1)] px-2 sm:px-3" style={{ height: trigHeight }}>Triggers</div>
+          <div className="flex items-center border-t border-line px-2 sm:px-3" style={{ height: trigHeight }}>Triggers</div>
         </div>
 
         <div className="min-w-0 flex-1 px-3 sm:px-4">
           <div ref={trackRef} className="relative">
             {/* Ruler */}
-            <div className="relative h-8 border-b border-[rgba(148,196,189,0.1)]">
+            <div className="relative h-8 border-b border-line">
               {ticks.map((t, i) => (
                 <span
                   key={t}
-                  className="absolute bottom-1.5 font-mono text-[10px] tabular-nums text-[#5E7A77]"
+                  className="absolute bottom-1.5 tabular-nums text-[11px] text-ink-3"
                   style={{ left: pct(t), transform: i === 0 ? 'none' : i === ticks.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)' }}
                 >
                   {formatClock(t)}
@@ -177,14 +177,14 @@ export default function EventTrack({ events, selectedId, cursor, onSelect, onMov
             {/* Grid */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 top-8">
               {ticks.map((t) => (
-                <span key={t} className="absolute bottom-0 top-0 w-px bg-[rgba(148,196,189,0.07)]" style={{ left: pct(t) }} />
+                <span key={t} className="absolute bottom-0 top-0 w-px bg-sunken" style={{ left: pct(t) }} />
               ))}
             </div>
 
             {/* Insertion cursor */}
             <div className="pointer-events-none absolute bottom-0 top-0 z-0" style={{ left: pct(cursor) }}>
-              <span className="absolute bottom-0 top-8 w-px border-l border-dashed border-[rgba(47,224,138,0.6)]" />
-              <span className="absolute top-1 -translate-x-1/2 rounded-sm bg-[rgba(47,224,138,0.15)] px-1 font-mono text-[9px] text-[#2FE08A]">
+              <span className="absolute bottom-0 top-8 w-px border-l border-dashed border-accent" />
+              <span className="absolute top-1 -translate-x-1/2 rounded-sm bg-accent-soft px-1 tabular-nums text-[11px] text-accent">
                 ▾
               </span>
             </div>
@@ -200,7 +200,7 @@ export default function EventTrack({ events, selectedId, cursor, onSelect, onMov
 
             {/* Trigger lane */}
             <div
-              className="relative cursor-crosshair border-t border-[rgba(148,196,189,0.1)]"
+              className="relative cursor-crosshair border-t border-line"
               style={{ height: trigHeight }}
               onClick={(e) => onCursor(toTime(e.clientX))}
             >
@@ -210,10 +210,10 @@ export default function EventTrack({ events, selectedId, cursor, onSelect, onMov
                 return (
                   <div key={evt.id}>
                     <span
-                      className="pointer-events-none absolute flex items-center border-t border-dashed border-[rgba(176,140,255,0.45)] pl-5 font-mono text-[10px] text-[#B08CFF]"
+                      className="pointer-events-none absolute flex items-center border-t border-dashed border-neuro/40 pl-5 tabular-nums text-[11px] text-neuro"
                       style={{ left: pct(evt.atSeconds), right: 0, top: trigRows[i] * ROW_PX + 18 }}
                     >
-                      <span className="-translate-y-[9px] truncate bg-[#0B1515] px-1">
+                      <span className="-translate-y-[9px] truncate bg-sunken px-1">
                         {f?.label ?? evt.conditionVital} {OPERATOR_SYMBOL[evt.conditionOperator]} {withUnit(String(evt.conditionValue), f?.unit ?? '')}
                       </span>
                     </span>

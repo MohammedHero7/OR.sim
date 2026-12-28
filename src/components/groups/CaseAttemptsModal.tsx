@@ -41,12 +41,12 @@ export default function CaseAttemptsModal({ groupId, caseId, onClose }: CaseAtte
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+    <div className="fixed inset-0 bg-ink/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-surface rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line flex-shrink-0">
           <h2 className="text-xl font-bold">Case Attempts</h2>
-          <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
+          <button onClick={onClose} className="text-ink-3 hover:text-ink-2">
             <X size={24} />
           </button>
         </div>
@@ -55,37 +55,37 @@ export default function CaseAttemptsModal({ groupId, caseId, onClose }: CaseAtte
         <div className="flex-1 overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center h-full">
-              <p className="text-gray-500">Loading attempts...</p>
+              <p className="text-ink-3">Loading attempts...</p>
             </div>
           ) : attempts.length === 0 ? (
             <div className="flex items-center justify-center h-full">
-              <p className="text-gray-500">No attempts yet. Students will appear here after completing this case.</p>
+              <p className="text-ink-3">No attempts yet. Students will appear here after completing this case.</p>
             </div>
           ) : (
             <table className="w-full">
-              <thead className="sticky top-0 bg-gray-50 border-b border-gray-200">
+              <thead className="sticky top-0 bg-sunken border-b border-line">
                 <tr>
-                  <th className="text-left px-6 py-3 text-sm font-semibold text-gray-700">Student</th>
-                  <th className="text-center px-6 py-3 text-sm font-semibold text-gray-700">Score</th>
-                  <th className="text-center px-6 py-3 text-sm font-semibold text-gray-700">Status</th>
-                  <th className="text-center px-6 py-3 text-sm font-semibold text-gray-700">Time</th>
-                  <th className="text-left px-6 py-3 text-sm font-semibold text-gray-700">Completed</th>
+                  <th className="text-left px-6 py-3 text-sm font-semibold text-ink-2">Student</th>
+                  <th className="text-center px-6 py-3 text-sm font-semibold text-ink-2">Score</th>
+                  <th className="text-center px-6 py-3 text-sm font-semibold text-ink-2">Status</th>
+                  <th className="text-center px-6 py-3 text-sm font-semibold text-ink-2">Time</th>
+                  <th className="text-left px-6 py-3 text-sm font-semibold text-ink-2">Completed</th>
                   <th className="w-12"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200">
+              <tbody className="divide-y divide-line">
                 {attempts.map((attempt) => (
                   <React.Fragment key={attempt.id}>
                     <tr
-                      className="hover:bg-gray-50 cursor-pointer"
+                      className="hover:bg-sunken cursor-pointer"
                       onClick={() =>
                         setExpandedId(expandedId === attempt.id ? null : attempt.id)
                       }
                     >
-                      <td className="px-6 py-4 text-sm font-medium text-gray-900">
+                      <td className="px-6 py-4 text-sm font-medium text-ink">
                         {attempt.displayName}
                       </td>
-                      <td className="px-6 py-4 text-center text-sm font-semibold text-gray-900">
+                      <td className="px-6 py-4 text-center text-sm font-semibold text-ink">
                         {attempt.score}
                       </td>
                       <td className="px-6 py-4 text-center text-sm">
@@ -99,16 +99,16 @@ export default function CaseAttemptsModal({ groupId, caseId, onClose }: CaseAtte
                           {attempt.success ? 'Pass' : 'Fail'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-center text-sm text-gray-600">
+                      <td className="px-6 py-4 text-center text-sm text-ink-2">
                         {formatTime(attempt.elapsedSeconds)}
                       </td>
-                      <td className="px-6 py-4 text-left text-sm text-gray-600">
+                      <td className="px-6 py-4 text-left text-sm text-ink-2">
                         {formatDate(attempt.completedAt)}
                       </td>
                       <td className="px-6 py-4 text-center">
                         <ChevronDown
                           size={16}
-                          className={`text-gray-400 transition-transform ${
+                          className={`text-ink-3 transition-transform ${
                             expandedId === attempt.id ? 'rotate-180' : ''
                           }`}
                         />
@@ -117,30 +117,30 @@ export default function CaseAttemptsModal({ groupId, caseId, onClose }: CaseAtte
 
                     {/* Expanded Log Row */}
                     {expandedId === attempt.id && (
-                      <tr className="bg-gray-50">
+                      <tr className="bg-sunken">
                         <td colSpan={6} className="px-6 py-4">
                           <div className="space-y-2">
-                            <h4 className="text-sm font-semibold text-gray-700 mb-3">
+                            <h4 className="text-sm font-semibold text-ink-2 mb-3">
                               Action Timeline
                             </h4>
                             <div className="space-y-2 max-h-64 overflow-y-auto">
                               {attempt.actionLogs.length === 0 ? (
-                                <p className="text-xs text-gray-500">No actions recorded</p>
+                                <p className="text-xs text-ink-3">No actions recorded</p>
                               ) : (
                                 attempt.actionLogs.map((log, idx) => (
                                   <div
                                     key={idx}
-                                    className="flex gap-4 text-xs border-l-2 border-blue-200 pl-3 py-2"
+                                    className="flex gap-4 text-xs border-l-2 border-accent pl-3 py-2"
                                   >
-                                    <div className="text-gray-600 font-mono min-w-max">
+                                    <div className="text-ink-2 font-mono min-w-max">
                                       {log.elapsedSeconds}s
                                     </div>
                                     <div>
-                                      <div className="font-semibold text-gray-800">
+                                      <div className="font-semibold text-ink">
                                         {log.description}
                                       </div>
                                       {log.details && (
-                                        <div className="text-gray-600 mt-1">
+                                        <div className="text-ink-2 mt-1">
                                           {Object.entries(log.details)
                                             .map(([k, v]) => `${k}: ${v}`)
                                             .join(', ')}
@@ -163,10 +163,10 @@ export default function CaseAttemptsModal({ groupId, caseId, onClose }: CaseAtte
         </div>
 
         {/* Footer */}
-        <div className="flex gap-3 px-6 py-4 border-t border-gray-200 flex-shrink-0 bg-gray-50">
+        <div className="flex gap-3 px-6 py-4 border-t border-line flex-shrink-0 bg-sunken">
           <button
             onClick={onClose}
-            className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 font-medium"
+            className="flex-1 px-4 py-2 border border-line-strong text-ink-2 rounded-lg hover:bg-sunken font-medium"
           >
             Close
           </button>

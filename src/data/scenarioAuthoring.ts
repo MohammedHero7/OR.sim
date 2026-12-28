@@ -60,16 +60,16 @@ export interface NumericField {
 }
 
 export const NUMERIC_FIELDS: NumericField[] = [
-  { key: 'hr', label: 'Heart rate', short: 'HR', unit: 'bpm', min: 0, max: 250, step: 1, group: 'hemodynamics', color: '#2FE08A' },
-  { key: 'bpSys', label: 'Systolic BP', short: 'SBP', unit: 'mmHg', min: 0, max: 260, step: 1, group: 'hemodynamics', color: '#FF5A66' },
-  { key: 'bpDia', label: 'Diastolic BP', short: 'DBP', unit: 'mmHg', min: 0, max: 160, step: 1, group: 'hemodynamics', color: '#FF5A66' },
+  { key: 'hr', label: 'Heart rate', short: 'HR', unit: 'bpm', min: 0, max: 250, step: 1, group: 'hemodynamics', color: '#17794A' },
+  { key: 'bpSys', label: 'Systolic BP', short: 'SBP', unit: 'mmHg', min: 0, max: 260, step: 1, group: 'hemodynamics', color: '#BE1E2D' },
+  { key: 'bpDia', label: 'Diastolic BP', short: 'DBP', unit: 'mmHg', min: 0, max: 160, step: 1, group: 'hemodynamics', color: '#BE1E2D' },
   { key: 'stSegment', label: 'ST deviation', short: 'ST', unit: 'mm', min: -5, max: 8, step: 0.5, group: 'hemodynamics' },
-  { key: 'spo2', label: 'SpO₂', short: 'SpO₂', unit: '%', min: 0, max: 100, step: 1, group: 'respiratory', color: '#33C5E8' },
-  { key: 'etco2', label: 'EtCO₂', short: 'EtCO₂', unit: 'mmHg', min: 0, max: 120, step: 1, group: 'respiratory', color: '#F5B83D' },
+  { key: 'spo2', label: 'SpO₂', short: 'SpO₂', unit: '%', min: 0, max: 100, step: 1, group: 'respiratory', color: '#0B7A9E' },
+  { key: 'etco2', label: 'EtCO₂', short: 'EtCO₂', unit: 'mmHg', min: 0, max: 120, step: 1, group: 'respiratory', color: '#8A5800' },
   { key: 'rr', label: 'Respiratory rate', short: 'RR', unit: '/min', min: 0, max: 60, step: 1, group: 'respiratory' },
   { key: 'fio2', label: 'FiO₂', short: 'FiO₂', unit: '%', min: 0.21, max: 1, step: 0.01, group: 'respiratory', scale: 100 },
   { key: 'peakPressure', label: 'Peak airway pressure', short: 'PIP', unit: 'cmH₂O', min: 0, max: 60, step: 1, group: 'respiratory' },
-  { key: 'bis', label: 'BIS', short: 'BIS', unit: '', min: 0, max: 100, step: 1, group: 'neuro', color: '#B08CFF' },
+  { key: 'bis', label: 'BIS', short: 'BIS', unit: '', min: 0, max: 100, step: 1, group: 'neuro', color: '#6B46C1' },
   { key: 'tof', label: 'Train-of-four count', short: 'TOF', unit: '/4', min: 0, max: 4, step: 1, group: 'neuro' },
   { key: 'temp', label: 'Temperature', short: 'Temp', unit: '°C', min: 30, max: 43, step: 0.1, group: 'neuro' },
   { key: 'glucose', label: 'Glucose', short: 'Glu', unit: 'mg/dL', min: 20, max: 600, step: 1, group: 'neuro' },
@@ -269,25 +269,25 @@ export const EVENT_TYPES: Record<ScriptedEventType, { label: string; noun: strin
   medication: {
     label: 'Medication',
     noun: 'medication',
-    color: '#33C5E8',
+    color: '#0B7A9E',
     description: 'A drug given at a set time — e.g. the antibiotic that triggers anaphylaxis.',
   },
   airway: {
     label: 'Airway / procedure',
     noun: 'procedure',
-    color: '#2FE08A',
+    color: '#17794A',
     description: 'An airway, breathing or resuscitation action performed by the team.',
   },
   timed_state_change: {
     label: 'Physiology change',
     noun: 'physiology change',
-    color: '#F5B83D',
+    color: '#8A5800',
     description: 'The patient deteriorates (or improves) at a set time.',
   },
   trigger: {
     label: 'Conditional trigger',
     noun: 'trigger',
-    color: '#B08CFF',
+    color: '#6B46C1',
     description: 'Reacts to the trainee: when a vital crosses a threshold, apply changes.',
   },
 };
