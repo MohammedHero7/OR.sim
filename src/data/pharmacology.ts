@@ -83,9 +83,10 @@ export const MEDICATIONS: Medication[] = [
     color: '#E0E0E0',
     description: '20 mg / 10 mL',
     effects: (state) => ({
+      // Etomidate: hemodynamically stable, minimal respiratory depression
+      // (myoclonus is not a true fasciculation and does not cause apnea).
       bis: clamp(state.bis - 52, 38, 100),
-      fasciculations: true,
-      isApneic: true,
+      rr: clamp(state.rr - 1, 4, 40),
     }),
   },
   {
