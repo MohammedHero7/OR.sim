@@ -475,7 +475,7 @@ export const MEDICATIONS: Medication[] = [
     id: 'vasopressin',
     name: 'Vasopressin',
     category: 'vasopressor',
-    doseLabel: '40 units (code) / 0.04 U/min',
+    doseLabel: '1–2 U bolus (vasoplegia) / 0.01–0.04 U/min',
     onset: 60,
     duration: 1800,
     color: '#8B0000',
@@ -483,6 +483,7 @@ export const MEDICATIONS: Medication[] = [
     effects: (state) => ({
       bpSys: clamp(state.bpSys + 35, 50, 220),
       bpDia: clamp(state.bpDia + 20, 30, 140),
+      hr: clamp(state.hr - 5, 40, 180),
     }),
   },
   {
