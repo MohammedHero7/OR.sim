@@ -32,9 +32,9 @@ interface ECGCanvasProps {
   height?: number;
 }
 
-const ECG_COLOR  = '#00FF41';
-const GRID_MINOR = 'rgba(0,255,65,0.07)';
-const GRID_MAJOR = 'rgba(0,255,65,0.18)';
+const ECG_COLOR  = '#3DF07B';
+const GRID_MINOR = 'rgba(61,240,123,0.05)';
+const GRID_MAJOR = 'rgba(61,240,123,0.12)';
 
 // IEC 60601-2-27 calibration
 const PX_PER_MM    = 4;
@@ -278,7 +278,13 @@ export default function ECGCanvas({
       ctx.shadowColor = ECG_COLOR;
       ctx.shadowBlur = 3;
 
-      const baseY = height / 2;
+      // Fit the tallest deflection of the rhythm in the strip. R waves reach
+      // further up than anything reaches down, so the baseline sits low,
+      // except in VF, which swings evenly around it.
+      const rhythm = propsRef.current.rhythm;
+      const baseY = height * (rhythm === 'vfib' ? 0.5 : 0.66);
+      const peakPx = (rhythm === 'vt' || rhythm === 'paced' ? 1.9 : 1.3) * MM_PER_MV * PX_PER_MM;
+      const gain = Math.min(1, (height * (rhythm === 'vfib' ? 0.9 : 0.62)) / peakPx);
       const cursor = cursorRef.current;
       ctx.beginPath();
       let pen = false;
@@ -287,7 +293,7 @@ export default function ECGCanvas({
         if (ahead < ERASE_BAR_PX) { pen = false; continue; }
         const v = samples[i];
         if (v == null) { pen = false; continue; }
-        const y = baseY + v;
+        const y = baseY + v * gain;
         if (!pen) { ctx.moveTo(i + 0.5, y); pen = true; }
         else      { ctx.lineTo(i + 0.5, y); }
       }
@@ -301,7 +307,7 @@ export default function ECGCanvas({
         ctx.shadowColor = ECG_COLOR;
         ctx.shadowBlur = 8;
         ctx.beginPath();
-        ctx.arc(leadIdx + 0.5, baseY + leadV, 2.2, 0, Math.PI * 2);
+        ctx.arc(leadIdx + 0.5, baseY + leadV * gain, 2.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.shadowBlur = 0;
       }

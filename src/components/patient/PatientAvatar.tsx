@@ -1,114 +1,93 @@
 import { lazy, Suspense } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 
 // Lazy so three.js + the GLB loader only download when the simulator opens,
 // not on first paint of the sign-in / scenario screens.
 const Patient3D = lazy(() => import('./Patient3D'));
 
+const ASA = ['I', 'II', 'III', 'IV', 'V'];
+
+/** Patient banner (who, allergies), the 3D patient, and what you'd see at the
+ *  bedside. Vital signs live on the monitor only, so there is one place to read
+ *  each number. */
 export default function PatientAvatar() {
   const { patientState: s, selectedScenario } = useSim();
+  const p = selectedScenario?.patientInfo;
+  const allergies = (p?.allergies ?? []).filter((a) => a && a !== 'NKDA');
 
-  const isCriticallyIll = s.spo2 < 88 || (s.bpSys > 0 && s.bpSys < 70) || s.isArrested;
+  const signs: { tone: Tone; text: string }[] = [];
+  if (s.isArrested && s.status !== 'dead') signs.push({ tone: 'danger', text: 'Cardiac arrest: begin CPR' });
+  if (s.seizures) signs.push({ tone: 'danger', text: 'Seizure activity' });
+  if (s.isBronchospasm) signs.push({ tone: 'danger', text: 'Wheeze, high airway pressure' });
+  if (s.cyanosis > 0.3) signs.push({ tone: 'info', text: 'Cyanosed' });
+  if (s.pallor > 0.3) signs.push({ tone: 'neutral', text: 'Pale, likely hypovolaemic' });
+  if (s.flushing > 0.3) signs.push({ tone: 'danger', text: 'Flushed: histamine or anaphylaxis' });
+  if (s.fasciculations && !s.isArrested) signs.push({ tone: 'warn', text: 'Fasciculations' });
+  if (s.sweating && !s.isArrested) signs.push({ tone: 'warn', text: 'Diaphoretic' });
+  if (s.temp > 38.5) signs.push({ tone: 'danger', text: `Hyperthermia ${s.temp.toFixed(1)} °C` });
+  if (s.glucose < 70) signs.push({ tone: 'warn', text: `Hypoglycaemia ${Math.round(s.glucose)} mg/dL` });
 
   return (
-    <div className="h-full flex flex-col bg-gradient-to-b from-slate-50 to-gray-100 border-r border-gray-200">
-      {/* Header */}
-      <div className="px-4 py-3 border-b border-gray-200 bg-white">
-        <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wider">Patient</h2>
-        {selectedScenario && (
-          <p className="text-xs text-gray-500 mt-0.5 truncate">
-            {selectedScenario.patientInfo.name} · {selectedScenario.patientInfo.age}yo · {selectedScenario.patientInfo.weight}kg
-          </p>
-        )}
-      </div>
+    <section aria-label="Patient" className="h-full flex flex-col bg-surface">
+      {p && (
+        <div className="px-4 pt-3 pb-2.5 border-b border-line">
+          <h2 className="font-display text-lg font-bold leading-tight text-ink truncate">{p.name}</h2>
+          <p className="text-[13px] text-ink-2 mt-0.5 truncate" title={p.procedure}>{p.procedure}</p>
+          <dl className="mt-2 grid grid-cols-4 gap-2">
+            <Fact label="Age" value={`${p.age} y`} />
+            <Fact label="Weight" value={`${p.weight} kg`} />
+            <Fact label="Height" value={`${p.height} cm`} />
+            <Fact label="ASA" value={ASA[p.asa - 1] ?? `${p.asa}`} />
+          </dl>
+        </div>
+      )}
+      {p && (allergies.length > 0 ? (
+        <div className="flex items-center gap-2 bg-danger px-4 py-1.5 text-[13px] font-semibold text-white">
+          <AlertTriangle size={14} className="flex-shrink-0" aria-hidden="true" />
+          Allergy: {allergies.join(', ')}
+        </div>
+      ) : (
+        <div className="border-b border-line bg-sunken px-4 py-1.5 text-[13px] text-ink-2">No known drug allergies</div>
+      ))}
 
       {/* 3D patient */}
-      <div className="flex-1 min-h-0 relative">
+      <div className="flex-1 min-h-0 relative bg-gradient-to-b from-sunken to-canvas">
         <Suspense fallback={null}>
           <Patient3D />
         </Suspense>
         {s.status === 'dead' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-white text-sm font-semibold">
-            DECEASED
+          <div className="absolute inset-0 flex items-center justify-center bg-ink/60 text-white text-base font-semibold">
+            Deceased
           </div>
         )}
-      </div>
-
-      {/* Status block */}
-      <div className="px-3 pb-3 pt-2 space-y-2">
-        <div>
-          <div className="flex justify-between text-xs text-gray-500 mb-1">
-            <span>SpO2</span>
-            <span className={`font-bold ${s.spo2 < 90 ? 'text-red-600' : s.spo2 < 95 ? 'text-yellow-600' : 'text-green-600'}`}>
-              {Math.round(s.spo2)}%
-            </span>
-          </div>
-          <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-            <div className="h-full rounded-full transition-all duration-700"
-              style={{
-                width: `${s.spo2}%`,
-                background: s.spo2 < 85 ? '#ef4444' : s.spo2 < 95 ? '#eab308' : '#22c55e',
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 text-xs">
-          <Mini label="HR" value={s.hr ? `${s.hr}` : '--'} unit="bpm" alert={s.hr > 0 && (s.hr < 50 || s.hr > 120)} />
-          <Mini label="BP" value={s.bpSys > 0 ? `${Math.round(s.bpSys)}/${Math.round(s.bpDia)}` : '--'} unit="mmHg" alert={s.bpSys > 0 && (s.bpSys < 90 || s.bpSys > 160)} />
-          <Mini label="T" value={s.temp.toFixed(1)} unit="°C" alert={s.temp > 38.3 || s.temp < 35.5} />
-        </div>
-
-        <div className="space-y-1">
-          {isCriticallyIll && <Alert tone="red" pulse>CRITICAL — IMMEDIATE ACTION</Alert>}
-          {s.isArrested && <Alert tone="red" pulse>CARDIAC ARREST — BEGIN CPR</Alert>}
-          {s.status === 'dead' && <Alert tone="gray">DECEASED</Alert>}
-          {s.seizures && <Alert tone="red" pulse>SEIZURE ACTIVITY</Alert>}
-          {s.isBronchospasm && <Alert tone="red">BRONCHOSPASM · high PIP</Alert>}
-          {s.cyanosis > 0.3 && <Alert tone="blue">Visible cyanosis</Alert>}
-          {s.pallor > 0.3 && <Alert tone="gray">Pale · likely hypovolemic</Alert>}
-          {s.flushing > 0.3 && <Alert tone="red">Flushed · histamine / anaphylaxis</Alert>}
-          {s.fasciculations && !s.isArrested && <Alert tone="orange">Fasciculations</Alert>}
-          {s.sweating && !s.isArrested && <Alert tone="orange">Diaphoretic</Alert>}
-          {s.temp > 38.5 && <Alert tone="red">Hyperthermia {s.temp.toFixed(1)}°C</Alert>}
-          {s.glucose < 70 && <Alert tone="yellow">Hypoglycemia {s.glucose} mg/dL</Alert>}
-        </div>
-
-        {selectedScenario && (
-          <div className="text-xs text-gray-500 border-t border-gray-200 pt-2">
-            <div className="font-medium text-gray-600 truncate">{selectedScenario.patientInfo.procedure}</div>
-            <div>ASA {selectedScenario.patientInfo.asa} · Wt {selectedScenario.patientInfo.weight}kg · Ht {selectedScenario.patientInfo.height}cm</div>
-            {selectedScenario.patientInfo.allergies[0] !== 'NKDA' && (
-              <div className="text-red-600 font-semibold truncate">Allergy: {selectedScenario.patientInfo.allergies.join(', ')}</div>
-            )}
-          </div>
+        {signs.length > 0 && (
+          <ul className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1" aria-label="Clinical signs">
+            {signs.map((sign) => (
+              <li key={sign.text} className={`rounded border px-2 py-0.5 text-xs font-semibold ${TONES[sign.tone]}`}>
+                {sign.text}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
-function Mini({ label, value, unit, alert }: { label: string; value: string; unit: string; alert?: boolean }) {
-  return (
-    <div className={`rounded border px-2 py-1 ${alert ? 'bg-red-50 border-red-300' : 'bg-white border-gray-200'}`}>
-      <div className="text-[10px] uppercase tracking-wider text-gray-500">{label}</div>
-      <div className={`font-bold text-sm tabular-nums ${alert ? 'text-red-700' : 'text-gray-800'}`}>{value}</div>
-      <div className="text-[9px] text-gray-400">{unit}</div>
-    </div>
-  );
-}
+type Tone = 'danger' | 'warn' | 'info' | 'neutral';
+const TONES: Record<Tone, string> = {
+  danger: 'bg-danger-soft text-danger border-danger/40',
+  warn: 'bg-warn-soft text-warn border-warn/40',
+  info: 'bg-info-soft text-info border-info/40',
+  neutral: 'bg-surface text-ink-2 border-line-strong',
+};
 
-function Alert({ tone, pulse, children }: { tone: 'red' | 'yellow' | 'orange' | 'blue' | 'gray'; pulse?: boolean; children: React.ReactNode }) {
-  const map = {
-    red: 'bg-red-100 text-red-700 border-red-300',
-    yellow: 'bg-yellow-100 text-yellow-700 border-yellow-300',
-    orange: 'bg-orange-100 text-orange-700 border-orange-300',
-    blue: 'bg-blue-100 text-blue-700 border-blue-300',
-    gray: 'bg-gray-200 text-gray-700 border-gray-400',
-  } as const;
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className={`text-xs rounded px-2 py-1 border font-semibold ${map[tone]} ${pulse ? 'animate-pulse' : ''}`}>
-      {children}
+    <div>
+      <dt className="text-xs text-ink-3">{label}</dt>
+      <dd className="text-sm font-semibold text-ink tabular-nums whitespace-nowrap">{value}</dd>
     </div>
   );
 }

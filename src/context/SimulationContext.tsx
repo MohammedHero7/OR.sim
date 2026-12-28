@@ -14,6 +14,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
+import { activeAlarms, highestPriority } from '../engine/alarms';
 import { getSocket, getRoomFromUrl, shareableLink } from '../lib/socket';
 
 interface SimContextValue {
@@ -191,20 +192,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
-    const { hr, bpSys, spo2, etco2, isArrested, status } = patientState;
-    let prio: AlarmPriority = 'none';
-
-    if (status === 'dead' || isArrested || spo2 < 85 || bpSys < 60) {
-      prio = 'high';
-    } else if (
-      hr < alarmLimits.hrLow || hr > alarmLimits.hrHigh ||
-      spo2 < alarmLimits.spo2Low ||
-      bpSys < alarmLimits.bpSysLow || bpSys > alarmLimits.bpSysHigh ||
-      etco2 < alarmLimits.etco2Low || etco2 > alarmLimits.etco2High
-    ) {
-      prio = 'medium';
-    }
-
+    const prio = highestPriority(activeAlarms(patientState, alarmLimits));
     setAlarmPriority(prio);
     monitorAudio.setAlarm(prio);
   }, [patientState, alarmLimits, isRunning]);

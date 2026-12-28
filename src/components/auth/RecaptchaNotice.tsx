@@ -5,13 +5,13 @@
  */
 export default function RecaptchaNotice({ className = '' }: { className?: string }) {
   return (
-    <p className={`text-[10px] leading-relaxed text-slate-500 ${className}`}>
+    <p className={`text-[11px] leading-relaxed text-ink-3 ${className}`}>
       Protected by reCAPTCHA — the Google{' '}
-      <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="underline hover:text-slate-300">
+      <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="underline hover:text-ink">
         Privacy Policy
       </a>{' '}
       and{' '}
-      <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer" className="underline hover:text-slate-300">
+      <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer" className="underline hover:text-ink">
         Terms of Service
       </a>{' '}
       apply.

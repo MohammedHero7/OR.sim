@@ -30,29 +30,29 @@ export default function EventEditor({ event, onChange, onDelete, onDuplicate, re
   const meta = EVENT_TYPES[event.type];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[rgba(148,196,189,0.16)] bg-[#0F1A1A]">
+    <div className="overflow-hidden rounded-lg border border-line bg-surface">
       <div
-        className="flex items-center gap-3 border-b border-[rgba(148,196,189,0.1)] px-4 py-3"
+        className="flex items-center gap-3 border-b border-line px-4 py-3"
         style={{ background: `linear-gradient(90deg, ${meta.color}14, transparent 70%)` }}
       >
         <span className="flex h-8 w-8 items-center justify-center rounded-md" style={{ background: `${meta.color}22`, color: meta.color }}>
           <EventIcon type={event.type} size={15} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-[#E8F2F0]">{meta.label}</div>
-          <div className="truncate text-[11px] text-[#6B8783]">{meta.description}</div>
+          <div className="text-sm font-semibold text-ink">{meta.label}</div>
+          <div className="truncate text-[11px] text-ink-3">{meta.description}</div>
         </div>
         <button type="button" className={iconBtn} onClick={onDuplicate} title="Duplicate (+15 s)" aria-label="Duplicate event">
           <Copy size={14} />
         </button>
-        <button type="button" className={`${iconBtn} hover:!text-[#FF5A66]`} onClick={onDelete} title="Delete event" aria-label="Delete event">
+        <button type="button" className={`${iconBtn} hover:!text-danger`} onClick={onDelete} title="Delete event" aria-label="Delete event">
           <Trash2 size={14} />
         </button>
       </div>
 
       <div className="space-y-5 p-4">
         {error && (
-          <p className="rounded-md border border-[rgba(255,90,102,0.3)] bg-[rgba(255,90,102,0.08)] px-3 py-2 text-xs text-[#FF8A93]" role="alert">
+          <p className="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger" role="alert">
             {error}
           </p>
         )}
@@ -121,19 +121,19 @@ function MedicationFields({ event, onChange, weightKg }: {
       </Field>
 
       {med && (
-        <div className="rounded-md border border-[rgba(51,197,232,0.2)] bg-[rgba(51,197,232,0.05)] px-3 py-2.5 text-xs">
-          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[#9DB8B4]">
+        <div className="rounded-md border border-info/40 bg-info-soft px-3 py-2.5 text-xs">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums text-[11px] text-ink-2">
             <span>
-              <span className="text-[#5E7A77]">Ref</span> {med.doseLabel}
+              <span className="text-ink-3">Ref</span> {med.doseLabel}
             </span>
             <span>
-              <span className="text-[#5E7A77]">Onset</span> {med.onset}s
+              <span className="text-ink-3">Onset</span> {med.onset}s
             </span>
             <span>
-              <span className="text-[#5E7A77]">Duration</span> {Math.round(med.duration / 60)} min
+              <span className="text-ink-3">Duration</span> {Math.round(med.duration / 60)} min
             </span>
           </div>
-          {med.classLabel && <div className="mt-1 text-[#6B8783]">{med.classLabel}</div>}
+          {med.classLabel && <div className="mt-1 text-ink-3">{med.classLabel}</div>}
         </div>
       )}
 
@@ -148,7 +148,7 @@ function MedicationFields({ event, onChange, weightKg }: {
                 {weightKg} kg ·{' '}
                 <button
                   type="button"
-                  className="or-focus font-medium text-[#33C5E8] hover:text-[#7FDCF2]"
+                  className="or-focus font-medium text-info hover:text-info"
                   onClick={() => onChange({ ...event, dose: suggestion.low })}
                 >
                   Use {withUnit(suggestion.low, suggestion.unit)}
@@ -184,7 +184,7 @@ function AirwayFields({ event, onChange }: {
     <div className="space-y-4">
       {(['Airway', 'Breathing', 'Circulation'] as const).map((group) => (
         <div key={group}>
-          <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#5E7A77]">{group}</div>
+          <div className="mb-1.5 text-[11px] uppercase tracking-wide text-ink-3">{group}</div>
           <div role="radiogroup" aria-label={group} className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {AIRWAY_ACTIONS.filter((a) => a.group === group).map((a) => {
               const active = event.action === a.id;
@@ -197,12 +197,12 @@ function AirwayFields({ event, onChange }: {
                   onClick={() => onChange({ ...event, action: a.id })}
                   className={`or-focus rounded-md border px-3 py-2 text-left transition-colors ${
                     active
-                      ? 'border-[#2FE08A] bg-[rgba(47,224,138,0.08)]'
-                      : 'border-[rgba(148,196,189,0.12)] hover:border-[rgba(148,196,189,0.3)] hover:bg-[#121F1F]'
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-line hover:border-line-strong hover:bg-sunken'
                   }`}
                 >
-                  <div className="text-sm text-[#E8F2F0]">{a.label}</div>
-                  <div className="text-[11px] text-[#6B8783]">{a.detail}</div>
+                  <div className="text-sm text-ink">{a.label}</div>
+                  <div className="text-[11px] text-ink-3">{a.detail}</div>
                 </button>
               );
             })}
@@ -255,14 +255,14 @@ function TriggerFields({ event, onChange, reference }: {
         </div>
       </Field>
 
-      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-[rgba(148,196,189,0.12)] px-3 py-2.5">
+      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5">
         <span>
-          <span className="block text-sm text-[#C4D8D5]">Fire once</span>
-          <span className="block text-[11px] text-[#6B8783]">
+          <span className="block text-sm text-ink-2">Fire once</span>
+          <span className="block text-[11px] text-ink-3">
             {event.oneShot ? 'Applies the changes the first time the condition is met.' : 'Re-applies the changes whenever the condition holds.'}
           </span>
         </span>
-        <Toggle checked={event.oneShot} onChange={(oneShot) => onChange({ ...event, oneShot })} accent="#B08CFF" />
+        <Toggle checked={event.oneShot} onChange={(oneShot) => onChange({ ...event, oneShot })} accent="#6B46C1" />
       </label>
 
       <Field label="Then the patient changes to">

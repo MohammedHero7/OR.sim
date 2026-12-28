@@ -68,18 +68,18 @@ export default function BaselineStep({ draft, setDraft }: StepProps) {
                 onClick={() => setDraft((d) => ({ ...d, initialState: diffFromBaseline(phase.patch) }))}
                 className={`or-focus rounded-lg border p-3 text-left transition-colors ${
                   active
-                    ? 'border-[#2FE08A] bg-[rgba(47,224,138,0.07)]'
-                    : 'border-[rgba(148,196,189,0.12)] bg-[#0F1A1A] hover:border-[rgba(148,196,189,0.3)]'
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-line bg-surface hover:border-line-strong'
                 }`}
               >
-                <div className="text-sm font-semibold text-[#E8F2F0]">{phase.label}</div>
-                <div className="text-[11px] text-[#6B8783]">{phase.description}</div>
+                <div className="text-sm font-semibold text-ink">{phase.label}</div>
+                <div className="text-[11px] text-ink-3">{phase.description}</div>
               </button>
             );
           })}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <span className="text-xs text-[#7E9A96]">Open mid-crisis:</span>
+          <span className="text-xs text-ink-3">Open mid-crisis:</span>
           <Select
             compact
             className="w-64"
@@ -133,15 +133,15 @@ export default function BaselineStep({ draft, setDraft }: StepProps) {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {FLAG_FIELDS.map((f) => {
             const on = Boolean(start[f.key]);
-            const accent = f.group === 'crisis' ? '#FF5A66' : '#2FE08A';
+            const accent = f.group === 'crisis' ? '#BE1E2D' : '#0A6C7D';
             return (
               <label
                 key={f.key}
                 className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
-                  on ? 'border-[rgba(148,196,189,0.3)] bg-[#121F1F]' : 'border-[rgba(148,196,189,0.12)] bg-[#0F1A1A]'
+                  on ? 'border-line-strong bg-sunken' : 'border-line bg-surface'
                 }`}
               >
-                <span className="text-sm text-[#C4D8D5]">{f.label}</span>
+                <span className="text-sm text-ink-2">{f.label}</span>
                 <Toggle checked={on} onChange={(v) => setKey(f.key, v)} accent={accent} />
               </label>
             );
@@ -155,12 +155,12 @@ export default function BaselineStep({ draft, setDraft }: StepProps) {
 function ParamLabel({ label, changed, onReset, resetTo }: { label: string; changed: boolean; onReset: () => void; resetTo: string }) {
   return (
     <div className="mb-2 flex h-5 items-center justify-between">
-      <span className="flex items-center gap-1.5 text-xs font-medium text-[#9DB8B4]">
+      <span className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
         {label}
-        {changed && <span className="h-1.5 w-1.5 rounded-full bg-[#F5B83D]" title="Changed from normal" />}
+        {changed && <span className="h-1.5 w-1.5 rounded-full bg-warn" title="Changed from normal" />}
       </span>
       {changed && (
-        <button type="button" onClick={onReset} className="or-focus flex items-center gap-1 rounded px-1 text-[10px] text-[#6B8783] hover:text-[#E8F2F0]" title={`Reset to ${resetTo}`}>
+        <button type="button" onClick={onReset} className="or-focus flex items-center gap-1 rounded px-1 text-[11px] text-ink-3 hover:text-ink" title={`Reset to ${resetTo}`}>
           <RotateCcw size={10} /> {resetTo}
         </button>
       )}

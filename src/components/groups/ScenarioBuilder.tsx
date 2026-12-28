@@ -185,26 +185,26 @@ export default function ScenarioBuilder({ groupId, groupName, userId, initial, s
         role="dialog"
         aria-modal="true"
         aria-labelledby="sb-title"
-        className="relative mx-auto flex w-full max-w-[1440px] flex-col overflow-hidden border-[rgba(148,196,189,0.16)] bg-[#0A1212] shadow-2xl sm:rounded-xl sm:border"
+        className="relative mx-auto flex w-full max-w-[1440px] flex-col overflow-hidden border-line bg-canvas shadow-2xl sm:rounded-xl sm:border"
       >
         {/* Header */}
-        <header className="flex flex-shrink-0 items-center gap-3 border-b border-[rgba(148,196,189,0.12)] px-4 py-3 sm:px-5">
-          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md bg-[rgba(47,224,138,0.12)] text-[#2FE08A]">
+        <header className="flex flex-shrink-0 items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
             <Stethoscope size={16} />
           </span>
           <div className="min-w-0 flex-1">
             <div className={`${eyebrowCls} truncate`}>
               Scenario builder{groupName ? ` · ${groupName}` : ''}
             </div>
-            <div id="sb-title" className="truncate font-display text-base font-bold text-[#E8F2F0]">
+            <div id="sb-title" className="truncate font-display text-base font-bold text-ink">
               {stage === 'template' ? 'New scenario' : draft.name.trim() || 'Untitled scenario'}
             </div>
           </div>
           {stage === 'edit' && (
             <>
               <span
-                className={`hidden rounded-sm px-1.5 py-0.5 font-mono text-[9px] tracking-wider sm:inline ${
-                  isEdit ? 'bg-[rgba(51,197,232,0.12)] text-[#7FDCF2]' : 'bg-[rgba(148,196,189,0.1)] text-[#9DB8B4]'
+                className={`hidden rounded-sm px-1.5 py-0.5 tabular-nums text-[11px] sm:inline ${
+                  isEdit ? 'bg-info-soft text-info' : 'bg-sunken text-ink-2'
                 }`}
               >
                 {isEdit ? 'EDITING' : 'DRAFT'}
@@ -229,7 +229,7 @@ export default function ScenarioBuilder({ groupId, groupName, userId, initial, s
               {/* Step rail */}
               <nav
                 aria-label="Builder steps"
-                className="no-scrollbar flex flex-shrink-0 gap-1 overflow-x-auto border-b border-[rgba(148,196,189,0.12)] px-3 py-2 lg:w-60 lg:flex-col lg:overflow-visible lg:border-b-0 lg:border-r lg:px-3 lg:py-5"
+                className="no-scrollbar flex flex-shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2 lg:w-60 lg:flex-col lg:overflow-visible lg:border-b-0 lg:border-r lg:px-3 lg:py-5"
               >
                 {STEPS.map((s, i) => {
                   const status = stepStatus(s.id);
@@ -243,32 +243,32 @@ export default function ScenarioBuilder({ groupId, groupName, userId, initial, s
                       title={status === 'warning' ? 'Has suggestions' : status === 'error' ? 'Needs fixing' : undefined}
                       onClick={() => goTo(s.id)}
                       className={`or-focus group flex flex-shrink-0 items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
-                        current ? 'bg-[#162424]' : 'hover:bg-[#0F1A1A]'
+                        current ? 'bg-sunken' : 'hover:bg-surface'
                       }`}
                     >
                       <span
-                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border font-mono text-[11px] ${
+                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border tabular-nums text-[11px] ${
                           status === 'error'
-                            ? 'border-[#FF5A66] bg-[rgba(255,90,102,0.12)] text-[#FF5A66]'
+                            ? 'border-danger bg-danger-soft text-danger'
                             : status === 'warning'
-                              ? 'border-[rgba(245,184,61,0.55)] bg-[rgba(245,184,61,0.1)] text-[#F5B83D]'
+                              ? 'border-warn bg-warn-soft text-warn'
                               : status === 'done'
-                              ? 'border-[rgba(47,224,138,0.5)] bg-[rgba(47,224,138,0.1)] text-[#2FE08A]'
+                              ? 'border-accent bg-accent-soft text-accent'
                               : current
-                                ? 'border-[rgba(148,196,189,0.5)] text-[#E8F2F0]'
-                                : 'border-[rgba(148,196,189,0.2)] text-[#5E7A77]'
+                                ? 'border-line-strong text-ink'
+                                : 'border-line text-ink-3'
                         }`}
                       >
                         {status === 'error' ? '!' : status === 'done' || status === 'warning' ? <Check size={12} /> : i + 1}
                       </span>
                       <span className="min-w-0">
-                        <span className={`block whitespace-nowrap text-sm ${current ? 'font-semibold text-[#E8F2F0]' : 'text-[#9DB8B4] group-hover:text-[#C4D8D5]'}`}>
+                        <span className={`block whitespace-nowrap text-sm ${current ? 'font-semibold text-ink' : 'text-ink-2 group-hover:text-ink-2'}`}>
                           {s.label}
                         </span>
-                        <span className="hidden text-[11px] text-[#5E7A77] lg:block">{s.hint}</span>
+                        <span className="hidden text-[11px] text-ink-3 lg:block">{s.hint}</span>
                       </span>
                       {status === 'error' && count > 0 && (
-                        <span className="ml-auto hidden rounded-full bg-[rgba(255,90,102,0.15)] px-1.5 font-mono text-[10px] text-[#FF8A93] lg:inline">{count}</span>
+                        <span className="ml-auto hidden rounded-full bg-danger-soft px-1.5 tabular-nums text-[11px] text-danger lg:inline">{count}</span>
                       )}
                     </button>
                   );
@@ -291,31 +291,31 @@ export default function ScenarioBuilder({ groupId, groupName, userId, initial, s
 
               {/* Live preview — the timeline needs the width more */}
               {step !== 'timeline' && (
-                <aside className="or-scroll hidden w-80 flex-shrink-0 overflow-y-auto border-l border-[rgba(148,196,189,0.12)] bg-[#0B1515] xl:block">
+                <aside className="or-scroll hidden w-80 flex-shrink-0 overflow-y-auto border-l border-line bg-sunken xl:block">
                   <PreviewPanel draft={draft} issues={issues} onJump={jump} />
                 </aside>
               )}
             </div>
 
             {/* Footer */}
-            <footer className="flex flex-shrink-0 flex-wrap items-center gap-3 border-t border-[rgba(148,196,189,0.12)] bg-[#0B1515] px-4 py-3 sm:px-5">
+            <footer className="flex flex-shrink-0 flex-wrap items-center gap-3 border-t border-line bg-sunken px-4 py-3 sm:px-5">
               <button type="button" className={btnGhost} onClick={requestClose}>
                 Cancel
               </button>
-              <div className="hidden items-center gap-3 text-[11px] text-[#5E7A77] md:flex">
+              <div className="hidden items-center gap-3 text-[11px] text-ink-3 md:flex">
                 {dirty ? (
-                  <span className="flex items-center gap-1.5 text-[#D8C089]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#F5B83D]" /> Unsaved changes
+                  <span className="flex items-center gap-1.5 text-warn">
+                    <span className="h-1.5 w-1.5 rounded-full bg-warn" /> Unsaved changes
                   </span>
                 ) : (
                   <span>No unsaved changes</span>
                 )}
-                <span className="text-[rgba(148,196,189,0.25)]">|</span>
+                <span className="text-line-strong">|</span>
                 <span>
-                  <kbd className="font-mono text-[#9DB8B4]">Ctrl/⌘ S</kbd> save · <kbd className="font-mono text-[#9DB8B4]">Esc</kbd> close
+                  <kbd className="tabular-nums text-ink-2">Ctrl/⌘ S</kbd> save · <kbd className="tabular-nums text-ink-2">Esc</kbd> close
                 </span>
               </div>
-              {saveError && <span className="text-xs text-[#FF8A93]" role="alert">{saveError}</span>}
+              {saveError && <span className="text-xs text-danger" role="alert">{saveError}</span>}
               <div className="ml-auto flex items-center gap-2">
                 {prev && (
                   <button type="button" className={btnSecondary} onClick={() => goTo(prev.id)}>
@@ -345,11 +345,11 @@ export default function ScenarioBuilder({ groupId, groupName, userId, initial, s
 
         {confirm && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4">
-            <div role="alertdialog" aria-modal="true" aria-labelledby="sb-confirm-title" className="w-full max-w-sm rounded-lg border border-[rgba(148,196,189,0.2)] bg-[#0F1A1A] p-5 shadow-2xl">
-              <h3 id="sb-confirm-title" className="font-display text-lg font-bold text-[#E8F2F0]">
+            <div role="alertdialog" aria-modal="true" aria-labelledby="sb-confirm-title" className="w-full max-w-sm rounded-lg border border-line bg-surface p-5 shadow-2xl">
+              <h3 id="sb-confirm-title" className="font-display text-lg font-bold text-ink">
                 Discard unsaved changes?
               </h3>
-              <p className="mt-1.5 text-sm text-[#7E9A96]">
+              <p className="mt-1.5 text-sm text-ink-3">
                 {confirm === 'template'
                   ? 'Choosing a new template replaces everything you have entered so far.'
                   : `Your changes to “${draft.name.trim() || 'Untitled scenario'}” have not been saved.`}

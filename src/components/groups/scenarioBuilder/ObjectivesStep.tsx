@@ -56,14 +56,14 @@ export default function ObjectivesStep({ draft, setDraft, showErrors }: StepProp
         }
       >
         {criteria.children.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[rgba(148,196,189,0.2)] px-5 py-6 text-center text-xs text-[#6B8783]">
+          <div className="rounded-lg border border-dashed border-line px-5 py-6 text-center text-xs text-ink-3">
             No objectives yet — without any, the case passes as long as the patient survives.
           </div>
         ) : (
           <ol className="space-y-2">
             {criteria.children.map((c, i) => (
-              <li key={keys.current[i]} className="flex items-start gap-3 rounded-lg border border-[rgba(148,196,189,0.12)] bg-[#0F1A1A] p-3">
-                <span className="mt-2 w-5 flex-shrink-0 text-center font-mono text-[11px] text-[#5E7A77]">{i + 1}</span>
+              <li key={keys.current[i]} className="flex items-start gap-3 rounded-lg border border-line bg-surface p-3">
+                <span className="mt-2 w-5 flex-shrink-0 text-center tabular-nums text-[11px] text-ink-3">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <ObjectiveRow criterion={c} onChange={(next) => updateAt(i, next)} showErrors={showErrors} />
                 </div>
@@ -76,16 +76,16 @@ export default function ObjectivesStep({ draft, setDraft, showErrors }: StepProp
         )}
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={btnSecondary} onClick={() => add({ type: 'vital_reaches', vital: 'spo2', operator: '>=', value: 94 })}>
-            <Target size={13} className="text-[#33C5E8]" /> Vital target
+            <Target size={13} className="text-info" /> Vital target
           </button>
           <button type="button" className={btnSecondary} onClick={() => add({ type: 'medication_given', medId: '' })}>
-            <Syringe size={13} className="text-[#33C5E8]" /> Drug given
+            <Syringe size={13} className="text-info" /> Drug given
           </button>
           <button type="button" className={btnSecondary} onClick={() => add({ type: 'action_performed', actionFragment: '' })}>
-            <Wind size={13} className="text-[#2FE08A]" /> Action performed
+            <Wind size={13} className="text-accent" /> Action performed
           </button>
         </div>
-        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-[#566F6C]">
+        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-3">
           <Info size={12} /> The case always fails if the patient dies.
         </p>
       </Section>
@@ -126,7 +126,7 @@ function ObjectiveRow({ criterion: c, onChange, showErrors }: {
   if (c.type === 'medication_given') {
     return (
       <div className="flex items-center gap-2">
-        <span className="flex-shrink-0 text-xs text-[#7E9A96]">Trainee gives</span>
+        <span className="flex-shrink-0 text-xs text-ink-3">Trainee gives</span>
         <Select className="flex-1" ariaLabel="Drug" value={c.medId ?? ''} invalid={showErrors && !c.medId} onChange={(medId) => onChange({ ...c, medId })}>
           <option value="">Choose a drug…</option>
           {MED_GROUPS.map((g) => (
@@ -148,7 +148,7 @@ function ObjectiveRow({ criterion: c, onChange, showErrors }: {
   }
 
   // Nested groups come from imported / AI-generated scenarios; keep them intact.
-  return <p className="py-1.5 text-sm text-[#9DB8B4]">{describeCriterion(c)} <span className="text-[11px] text-[#5E7A77]">(imported group)</span></p>;
+  return <p className="py-1.5 text-sm text-ink-2">{describeCriterion(c)} <span className="text-[11px] text-ink-3">(imported group)</span></p>;
 }
 
 function ActionObjective({ criterion: c, onChange, showErrors }: {
@@ -161,7 +161,7 @@ function ActionObjective({ criterion: c, onChange, showErrors }: {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <span className="flex-shrink-0 text-xs text-[#7E9A96]">Trainee performs</span>
+        <span className="flex-shrink-0 text-xs text-ink-3">Trainee performs</span>
         <Select
           className="flex-1"
           ariaLabel="Action"
@@ -230,7 +230,7 @@ function HintsEditor({ hints, onChange }: { hints: string[]; onChange: (h: strin
         <ol className="mb-3 space-y-1.5">
           {hints.map((h, i) => (
             <li key={i} className="flex items-center gap-2">
-              <Lightbulb size={13} className="flex-shrink-0 text-[#D8C089]" />
+              <Lightbulb size={13} className="flex-shrink-0 text-warn" />
               <TextInput
                 ref={(el) => {
                   refs.current[i] = el;

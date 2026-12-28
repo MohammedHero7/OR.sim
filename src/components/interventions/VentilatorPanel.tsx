@@ -1,12 +1,12 @@
 import { Gauge, Wind, Activity, AlertTriangle } from 'lucide-react';
 import { useSim } from '../../context/SimulationContext';
 import { VentMode } from '../../types';
-import { DarkSlider } from './controls';
+import { SliderRow } from './controls';
 
 const MODES: { id: VentMode; label: string; sub: string }[] = [
-  { id: 'VC', label: 'VC', sub: 'Volume Control' },
-  { id: 'PC', label: 'PC', sub: 'Pressure Control' },
-  { id: 'PSV', label: 'PSV', sub: 'Pressure Support' },
+  { id: 'VC', label: 'VC', sub: 'Volume control' },
+  { id: 'PC', label: 'PC', sub: 'Pressure control' },
+  { id: 'PSV', label: 'PSV', sub: 'Pressure support' },
   { id: 'SIMV', label: 'SIMV', sub: 'Synchronized IMV' },
 ];
 
@@ -18,13 +18,13 @@ export default function VentilatorPanel() {
     s.ventMode === 'VC' ? Math.round((s.ventRR * s.ventTV) / 100) / 10 : null; // L/min, 1 dp
 
   return (
-    <div className="p-3 space-y-4 bg-[#0A1212] min-h-full">
+    <div className="p-3 space-y-3">
       {!ventReady && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-3 text-amber-200 text-xs flex items-start gap-2">
+        <div className="rounded-lg border border-warn/40 bg-warn-soft p-3 text-warn text-[13px] flex items-start gap-2">
           <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
           <div>
             <div className="font-bold">Patient is not intubated.</div>
-            <div className="opacity-80">
+            <div className="text-ink-2">
               Mechanical ventilator settings are inactive until an ETT or supraglottic airway
               is in place. Intubate from the Airway tab first.
             </div>
@@ -33,18 +33,18 @@ export default function VentilatorPanel() {
       )}
 
       {/* --- Mode selector ----------------------------------------------- */}
-      <Section title="Ventilation Mode" icon={<Gauge size={12} />}>
+      <Section title="Mode" icon={<Gauge size={12} />}>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {MODES.map((m) => (
             <button
               key={m.id}
               disabled={!ventReady}
               onClick={() => setVentilator({ ventMode: m.id })}
-              className={`px-2 py-2 rounded-lg border text-left transition-all
+              className={`or-focus px-3 py-2 rounded-md border text-left transition-colors
                 ${s.ventMode === m.id
-                  ? 'border-sky-400 bg-sky-500/10 text-sky-200 shadow-[0_0_0_1px_rgba(56,189,248,0.3)]'
-                  : 'border-white/10 bg-white/[0.03] text-gray-300 hover:border-white/20'}
-                disabled:opacity-30 disabled:cursor-not-allowed`}
+                  ? 'border-accent bg-accent text-white'
+                  : 'border-line-strong bg-surface text-ink hover:border-accent'}
+                disabled:opacity-45 disabled:cursor-not-allowed`}
             >
               <div className="text-sm font-bold leading-tight">{m.label}</div>
               <div className="text-xs opacity-70">{m.sub}</div>
@@ -54,10 +54,10 @@ export default function VentilatorPanel() {
       </Section>
 
       {/* --- Vent settings ---------------------------------------------- */}
-      <Section title="Ventilator Settings" icon={<Activity size={12} />}>
+      <Section title="Settings" icon={<Activity size={12} />}>
         <div className="grid grid-cols-2 gap-3">
-          <DarkSlider
-            label="Respiratory Rate"
+          <SliderRow
+            label="Respiratory rate"
             unit="/min"
             min={4}
             max={40}
@@ -67,8 +67,8 @@ export default function VentilatorPanel() {
             onChange={(v) => setVentilator({ ventRR: v })}
           />
           {(s.ventMode === 'VC' || s.ventMode === 'SIMV') && (
-            <DarkSlider
-              label="Tidal Volume"
+            <SliderRow
+              label="Tidal volume"
               unit="mL"
               min={150}
               max={900}
@@ -79,8 +79,8 @@ export default function VentilatorPanel() {
             />
           )}
           {(s.ventMode === 'PC' || s.ventMode === 'PSV') && (
-            <DarkSlider
-              label="Inspiratory Pressure"
+            <SliderRow
+              label="Inspiratory pressure"
               unit="cm H₂O"
               min={5}
               max={40}
@@ -90,7 +90,7 @@ export default function VentilatorPanel() {
               onChange={(v) => setVentilator({ ventPinsp: v })}
             />
           )}
-          <DarkSlider
+          <SliderRow
             label="PEEP"
             unit="cm H₂O"
             min={0}
@@ -100,8 +100,8 @@ export default function VentilatorPanel() {
             value={s.ventPEEP}
             onChange={(v) => setVentilator({ ventPEEP: v })}
           />
-          <DarkSlider
-            label="I:E Ratio (1 : x)"
+          <SliderRow
+            label="I:E ratio (1 : x)"
             unit=""
             min={1}
             max={4}
@@ -110,7 +110,7 @@ export default function VentilatorPanel() {
             value={s.ventIE}
             onChange={(v) => setVentilator({ ventIE: v })}
           />
-          <DarkSlider
+          <SliderRow
             label="FiO₂"
             unit="%"
             min={21}
@@ -125,7 +125,7 @@ export default function VentilatorPanel() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-xs">
           <Stat label="MV (calc)" value={minuteVentilation != null ? `${minuteVentilation} L/min` : '—'} />
           <Stat label="PIP" value={`${Math.round(s.peakPressure)} cm H₂O`} alert={s.peakPressure > 35} />
-          <Stat label="ETCO₂" value={`${Math.round(s.etco2)} mmHg`} />
+          <Stat label="EtCO₂" value={`${Math.round(s.etco2)} mmHg`} />
           <Stat label="SpO₂" value={`${Math.round(s.spo2)} %`} alert={s.spo2 < 92} />
         </div>
 
@@ -133,23 +133,24 @@ export default function VentilatorPanel() {
           <button
             onClick={() => performAirwayAction(s.isVentilating ? 'stop_vent' : 'start_vent')}
             disabled={!ventReady}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors
+            className={`or-focus h-9 px-4 rounded-md text-[13px] font-semibold border transition-colors
               ${s.isVentilating
-                ? 'border-red-500/30 bg-red-950/30 text-red-200 hover:bg-red-950/50'
-                : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'}
-              disabled:opacity-30 disabled:cursor-not-allowed`}
+                ? 'border-danger text-danger bg-surface hover:bg-danger-soft'
+                : 'border-accent bg-accent text-white hover:bg-accent-dark'}
+              disabled:opacity-45 disabled:cursor-not-allowed`}
           >
-            {s.isVentilating ? 'Stop Ventilation' : 'Start Ventilation'}
+            {s.isVentilating ? 'Stop ventilation' : 'Start ventilation'}
           </button>
-          {s.isVentilating && <span className="text-xs text-emerald-400 font-semibold">● Active</span>}
+          {s.isVentilating && <span className="text-[13px] text-ok font-semibold">● Active</span>}
         </div>
       </Section>
 
       {/* --- Inhalation Agents ----------------------------------------- */}
-      <Section title="Inhalation Agents (Vaporizer)" icon={<Wind size={12} />}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <Section title="Vaporizers" icon={<Wind size={12} />}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <AgentDial
             label="Sevoflurane"
+            color="#E8C400"
             macHint="MAC 2.0%"
             value={s.etSevoflurane}
             min={0}
@@ -160,6 +161,7 @@ export default function VentilatorPanel() {
           />
           <AgentDial
             label="Isoflurane"
+            color="#8E4EC6"
             macHint="MAC 1.2%"
             value={s.etIsoflurane}
             min={0}
@@ -170,6 +172,7 @@ export default function VentilatorPanel() {
           />
           <AgentDial
             label="Desflurane"
+            color="#1D6FD1"
             macHint="MAC 6.0% — heated vaporizer"
             value={s.etDesflurane}
             min={0}
@@ -179,7 +182,8 @@ export default function VentilatorPanel() {
             onChange={(v) => setInhalationAgent('desflurane', v)}
           />
           <AgentDial
-            label="Nitrous Oxide (N₂O)"
+            label="Nitrous oxide (N₂O)"
+            color="#5AA9E6"
             macHint="MAC 104% — adjunct only"
             value={s.etN2O}
             min={0}
@@ -189,8 +193,8 @@ export default function VentilatorPanel() {
             onChange={(v) => setInhalationAgent('n2o', v)}
           />
         </div>
-        <div className="mt-2 text-xs text-gray-500">
-          Total inspired MAC ≈ <span className="font-semibold text-gray-300">
+        <div className="mt-2 text-xs text-ink-3">
+          Total inspired MAC ≈ <span className="font-semibold text-ink">
             {(s.etSevoflurane / 2 + s.etIsoflurane / 1.2 + s.etDesflurane / 6 + s.etN2O / 104).toFixed(2)}
           </span>
           {' '}— surgical anaesthesia targets ~1.0–1.3 MAC.
@@ -210,9 +214,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-      <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-        <span className="text-emerald-400">{icon}</span>
+    <div className="rounded-lg border border-line bg-surface p-3">
+      <h3 className="text-sm font-semibold text-ink mb-2.5 flex items-center gap-1.5">
+        <span className="text-accent">{icon}</span>
         {title}
       </h3>
       {children}
@@ -220,8 +224,10 @@ function Section({
   );
 }
 
+// `color` is the agent's vaporizer colour.
 function AgentDial({
   label,
+  color,
   macHint,
   value,
   min,
@@ -231,6 +237,7 @@ function AgentDial({
   disabled,
 }: {
   label: string;
+  color: string;
   macHint: string;
   value: number;
   min: number;
@@ -241,13 +248,13 @@ function AgentDial({
 }) {
   const pct = max > min ? (value / max) * 100 : 0;
   return (
-    <div className={`rounded-lg border border-emerald-500/25 bg-emerald-950/25 p-2.5 ${disabled ? 'opacity-50' : ''}`}>
+    <div className={`rounded-md border border-line border-l-4 bg-sunken p-2.5 ${disabled ? 'opacity-50' : ''}`} style={{ borderLeftColor: color }}>
       <div className="flex items-baseline justify-between">
         <div>
-          <div className="text-sm font-semibold text-emerald-200">{label}</div>
-          <div className="text-xs text-emerald-400/70">{macHint}</div>
+          <div className="text-sm font-semibold text-ink">{label}</div>
+          <div className="text-xs text-ink-3">{macHint}</div>
         </div>
-        <div className="font-mono text-lg text-emerald-200 font-bold">
+        <div className="font-monitor text-lg text-ink">
           {value.toFixed(1)}<span className="text-xs ml-0.5">%</span>
         </div>
       </div>
@@ -260,9 +267,9 @@ function AgentDial({
         disabled={disabled}
         onChange={(e) => onChange(parseFloat(e.target.value))}
         className="or-slider w-full mt-2"
-        style={{ ['--accent' as string]: '#34d399', ['--fill' as string]: `${pct}%` }}
+        style={{ ['--accent' as string]: '#0A6C7D', ['--fill' as string]: `${pct}%` }}
       />
-      <div className="flex justify-between text-xs text-emerald-400/60 mt-1">
+      <div className="flex justify-between text-xs text-ink-3 mt-1">
         <span>OFF</span>
         <span>{max}%</span>
       </div>
@@ -272,9 +279,9 @@ function AgentDial({
 
 function Stat({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
   return (
-    <div className="rounded-lg border border-white/10 px-2 py-1.5 bg-white/[0.03]">
-      <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-sm font-mono font-bold ${alert ? 'text-red-400' : 'text-gray-200'}`}>
+    <div className="rounded-md border border-line px-2 py-1.5 bg-sunken">
+      <div className="text-xs text-ink-3">{label}</div>
+      <div className={`text-sm font-semibold tabular-nums ${alert ? 'text-danger' : 'text-ink'}`}>
         {value}
       </div>
     </div>

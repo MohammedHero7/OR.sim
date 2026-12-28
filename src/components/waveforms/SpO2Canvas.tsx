@@ -40,7 +40,7 @@ interface SpO2CanvasProps {
   height?: number;
 }
 
-const COLOR     = '#00E5FF';
+const COLOR     = '#35D5F5';
 const GRID      = 'rgba(0,229,255,0.07)';
 
 const PX_PER_MM    = 4;

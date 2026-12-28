@@ -9,6 +9,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { drugLabel } from '../../data/drugLabels';
 import { MEDICATIONS } from '../../data/pharmacology';
 import { AIRWAY_TECHNIQUES, ANESTHESIA_TYPES, AirwayTechnique, AnesthesiaType } from '../../data/library';
 import { DRUG_DETAILS, pubchemImage } from '../../data/drugDetails';
@@ -48,12 +49,12 @@ export default function LibraryView() {
   const [section, setSection] = useState<Section>('drugs');
 
   return (
-    <div className="h-full flex flex-col bg-gray-50 overflow-hidden">
-      <div className="bg-white border-b border-gray-200 px-4 sm:px-8 py-5 flex-shrink-0">
-        <div className="flex items-center gap-2 mb-3 text-blue-700">
+    <div className="h-full flex flex-col bg-sunken overflow-hidden">
+      <div className="bg-surface border-b border-line px-4 sm:px-8 py-5 flex-shrink-0">
+        <div className="flex items-center gap-2 mb-3 text-accent">
           <BookOpen size={20} />
-          <h1 className="text-xl font-bold">Library</h1>
-          <span className="text-xs text-gray-500 font-normal">Reference content for trainees</span>
+          <h1 className="font-display text-2xl font-bold text-ink">Library</h1>
+          <span className="text-sm text-ink-3 font-normal">Reference content for trainees</span>
         </div>
         <div className="flex flex-wrap gap-2">
           <SectionTab
@@ -105,14 +106,14 @@ function SectionTab({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[13px] font-semibold transition-colors
         ${active
-          ? 'bg-blue-600 text-white border-blue-600'
-          : 'bg-white text-gray-600 border-gray-300 hover:border-blue-300 hover:text-blue-700'}`}
+          ? 'bg-accent text-white border-accent'
+          : 'bg-surface text-ink-2 border-line-strong hover:border-accent hover:text-accent'}`}
     >
       {icon}
       {label}
-      <span className={`text-xs ${active ? 'text-blue-100' : 'text-gray-400'}`}>({count})</span>
+      <span className={`text-xs ${active ? 'text-white/80' : 'text-ink-3'}`}>({count})</span>
     </button>
   );
 }
@@ -152,13 +153,13 @@ function DrugsLibrary() {
       {/* Search + filters */}
       <div className="mb-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1 max-w-md">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name, class, or vial label…"
-            className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-400 bg-white"
+            className="w-full pl-9 pr-3 py-2 text-sm border border-line-strong rounded-lg focus:outline-none focus:border-accent bg-surface"
           />
         </div>
       </div>
@@ -185,7 +186,7 @@ function DrugsLibrary() {
         if (!meds || !meds.length) return null;
         return (
           <div key={cat} className="mb-6">
-            <h2 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">
+            <h2 className="text-base font-semibold text-ink mb-2">
               {DRUG_CATEGORY_LABELS[cat]}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -198,7 +199,7 @@ function DrugsLibrary() {
       })}
 
       {filtered.length === 0 && (
-        <div className="py-12 text-center text-sm text-gray-400">
+        <div className="py-12 text-center text-sm text-ink-3">
           No drugs match "{query}".
         </div>
       )}
@@ -220,10 +221,10 @@ function CategoryChip({
   return (
     <button
       onClick={onClick}
-      className={`text-xs px-2.5 py-1 rounded-full border transition-colors
+      className={`text-[13px] px-2.5 py-1 rounded-md border transition-colors
         ${active
-          ? 'bg-gray-900 text-white border-gray-900'
-          : 'bg-white text-gray-600 border-gray-300 hover:border-gray-500'}`}
+          ? 'bg-ink text-white border-ink'
+          : 'bg-surface text-ink-2 border-line-strong hover:border-line-strong'}`}
     >
       {label}
     </button>
@@ -234,14 +235,16 @@ function DrugCard({ med, onClick }: { med: Medication; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="text-left bg-white rounded-lg border border-gray-200 hover:border-blue-400 hover:shadow-md transition-all overflow-hidden flex"
+      className="text-left bg-surface rounded-lg border border-line hover:border-accent hover:shadow-md transition-all overflow-hidden flex"
     >
+      {/* Class colour, as on the syringe label */}
+      <span className="w-2.5 flex-shrink-0 border-r border-line-strong" style={drugLabel(med.id).background} aria-hidden="true" />
       <DrugImage med={med} size="card" />
       <div className="flex-1 p-3 min-w-0">
-        <div className="font-bold text-sm text-gray-800 truncate">{med.name}</div>
-        <div className="text-xs text-gray-500 truncate">{med.classLabel ?? med.category}</div>
-        <div className="text-xs text-gray-400 mt-1 truncate">{med.doseLabel}</div>
-        <div className="flex items-center gap-1 text-xs text-blue-600 mt-1.5 font-semibold">
+        <div className="font-bold text-sm text-ink truncate">{med.name}</div>
+        <div className="text-xs text-ink-3 truncate">{med.classLabel ?? med.category}</div>
+        <div className="text-xs text-ink-3 mt-1 truncate">{med.doseLabel}</div>
+        <div className="flex items-center gap-1 text-xs text-accent mt-1.5 font-semibold">
           Details <ChevronRight size={12} />
         </div>
       </div>
@@ -287,13 +290,13 @@ function DrugImage({
       style={{
         width: dim.w,
         height: dim.h,
-        background: `linear-gradient(135deg, ${med.color}1a, ${med.color}55)`,
+        background: '#FFFFFF',
       }}
       onClick={clickable ? () => onZoom!(url, med.name) : undefined}
       title={clickable ? 'Click to enlarge' : undefined}
     >
       {errored ? (
-        <DrugAmpouleSvg color={med.color} />
+        <DrugAmpouleSvg color={drugLabel(med.id).color} />
       ) : (
         <img
           src={url}
@@ -343,23 +346,23 @@ function DrugDetailModal({ med, onClose }: { med: Medication; onClose: () => voi
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="bg-surface rounded-xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-stretch border-b border-gray-200 sticky top-0 bg-white z-10">
+        <div className="flex items-stretch border-b border-line sticky top-0 bg-surface z-10">
           <DrugImage med={med} size="modal" onZoom={(src, alt) => setZoom({ src, alt })} />
           <div className="flex-1 p-4 flex items-center">
             <div className="flex-1 min-w-0">
-              <h2 className="text-xl font-bold text-gray-900">{med.name}</h2>
-              <div className="text-sm text-gray-500">{med.classLabel ?? med.category}</div>
-              <div className="text-xs text-gray-400 mt-0.5">{med.description}</div>
+              <h2 className="text-xl font-bold text-ink">{med.name}</h2>
+              <div className="text-sm text-ink-3">{med.classLabel ?? med.category}</div>
+              <div className="text-xs text-ink-3 mt-0.5">{med.description}</div>
             </div>
-            <button onClick={onClose} className="text-gray-400 hover:text-gray-700 ml-2">
+            <button onClick={onClose} className="text-ink-3 hover:text-ink-2 ml-2">
               <X size={20} />
             </button>
           </div>
@@ -376,13 +379,13 @@ function DrugDetailModal({ med, onClose }: { med: Medication; onClose: () => voi
 
           {detail?.mechanism && (
             <Section title="Mechanism of action">
-              <p className="text-gray-700 leading-relaxed">{detail.mechanism}</p>
+              <p className="text-ink-2 leading-relaxed">{detail.mechanism}</p>
             </Section>
           )}
 
           {detail?.pharmacokinetics && (
             <Section title="Pharmacokinetics">
-              <p className="text-gray-700 leading-relaxed">{detail.pharmacokinetics}</p>
+              <p className="text-ink-2 leading-relaxed">{detail.pharmacokinetics}</p>
             </Section>
           )}
 
@@ -407,12 +410,12 @@ function DrugDetailModal({ med, onClose }: { med: Medication; onClose: () => voi
 
           {!detail && med.details && (
             <Section title="Clinical pharmacology">
-              <p className="text-gray-700 leading-relaxed">{med.details}</p>
+              <p className="text-ink-2 leading-relaxed">{med.details}</p>
             </Section>
           )}
 
           {!detail && (
-            <p className="text-xs text-gray-400 italic">
+            <p className="text-xs text-ink-3 italic">
               Detailed library entry not yet authored for this drug.
             </p>
           )}
@@ -426,7 +429,7 @@ function DrugDetailModal({ med, onClose }: { med: Medication; onClose: () => voi
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">{title}</h3>
+      <h3 className="text-sm font-semibold mb-1.5">{title}</h3>
       {children}
     </div>
   );
@@ -436,7 +439,7 @@ const TONE_CLASSES: Record<string, string> = {
   emerald: 'text-emerald-800 bg-emerald-50 border-emerald-200',
   rose: 'text-rose-800 bg-rose-50 border-rose-200',
   amber: 'text-amber-800 bg-amber-50 border-amber-200',
-  blue: 'text-blue-800 bg-blue-50 border-blue-200',
+  blue: 'text-blue-800 bg-blue-50 border-accent',
   violet: 'text-violet-800 bg-violet-50 border-violet-200',
 };
 
@@ -452,7 +455,7 @@ function DetailBlock({
   if (!items.length) return null;
   return (
     <div className={`rounded-lg border p-3 ${TONE_CLASSES[tone]}`}>
-      <h3 className="text-xs font-bold uppercase tracking-wider mb-1.5">{title}</h3>
+      <h3 className="text-sm font-semibold mb-1.5">{title}</h3>
       <ul className="text-sm space-y-1 list-disc pl-5">
         {items.map((it, i) => (
           <li key={i}>{it}</li>
@@ -465,8 +468,8 @@ function DetailBlock({
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-xs uppercase text-gray-400 tracking-wider">{label}</div>
-      <div className="text-sm font-semibold text-gray-800">{value}</div>
+      <div className="text-xs text-ink-3">{label}</div>
+      <div className="text-sm font-semibold text-ink">{value}</div>
     </div>
   );
 }
@@ -485,14 +488,14 @@ function AirwayLibrary() {
           <button
             key={t.id}
             onClick={() => setSelected(t)}
-            className="text-left bg-white rounded-lg border border-gray-200 hover:border-blue-400 hover:shadow-md transition-all p-4"
+            className="text-left bg-surface rounded-lg border border-line hover:border-accent hover:shadow-md transition-all p-4"
           >
             <LibraryThumb folder="airway" id={t.id} name={t.name}
               fallbackEmoji={t.imageEmoji} fallbackBg={t.imageColor} size="card" />
-            <div className="font-bold text-gray-900 mt-2">{t.name}</div>
-            <div className="text-xs text-gray-500 mb-2 capitalize">{t.category}</div>
-            <p className="text-xs text-gray-600 line-clamp-3">{t.shortDescription}</p>
-            <div className="flex items-center gap-1 text-xs text-blue-600 mt-2 font-semibold">
+            <div className="font-bold text-ink mt-2">{t.name}</div>
+            <div className="text-xs text-ink-3 mb-2 capitalize">{t.category}</div>
+            <p className="text-xs text-ink-2 line-clamp-3">{t.shortDescription}</p>
+            <div className="flex items-center gap-1 text-xs text-accent mt-2 font-semibold">
               Procedure & complications <ChevronRight size={12} />
             </div>
           </button>
@@ -507,7 +510,7 @@ function AirwayDetailModal({ item, onClose }: { item: AirwayTechnique; onClose: 
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
   return (
     <DetailModal onClose={onClose}>
-      <div className="flex items-start gap-4 p-5 border-b border-gray-200">
+      <div className="flex items-start gap-4 p-5 border-b border-line">
         <LibraryThumb
           folder="airway"
           id={item.id}
@@ -518,11 +521,11 @@ function AirwayDetailModal({ item, onClose }: { item: AirwayTechnique; onClose: 
           onZoom={(src, alt) => setZoom({ src, alt })}
         />
         <div className="flex-1">
-          <h2 className="text-xl font-bold text-gray-900">{item.name}</h2>
-          <div className="text-xs text-gray-500 capitalize">{item.category} airway</div>
-          <p className="text-sm text-gray-600 mt-2">{item.shortDescription}</p>
+          <h2 className="text-xl font-bold text-ink">{item.name}</h2>
+          <div className="text-xs text-ink-3 capitalize">{item.category} airway</div>
+          <p className="text-sm text-ink-2 mt-2">{item.shortDescription}</p>
         </div>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
+        <button onClick={onClose} className="text-ink-3 hover:text-ink-2">
           <X size={20} />
         </button>
       </div>
@@ -551,14 +554,14 @@ function AnesthesiaLibrary() {
           <button
             key={t.id}
             onClick={() => setSelected(t)}
-            className="text-left bg-white rounded-lg border border-gray-200 hover:border-blue-400 hover:shadow-md transition-all p-4"
+            className="text-left bg-surface rounded-lg border border-line hover:border-accent hover:shadow-md transition-all p-4"
           >
             <LibraryThumb folder="anesthesia" id={t.id} name={t.name}
               fallbackEmoji={t.imageEmoji} fallbackBg={t.imageColor} size="card" />
-            <div className="font-bold text-gray-900 mt-2">{t.name}</div>
-            <div className="text-xs text-gray-500 mb-2 capitalize">{t.category}</div>
-            <p className="text-xs text-gray-600 line-clamp-3">{t.shortDescription}</p>
-            <div className="flex items-center gap-1 text-xs text-blue-600 mt-2 font-semibold">
+            <div className="font-bold text-ink mt-2">{t.name}</div>
+            <div className="text-xs text-ink-3 mb-2 capitalize">{t.category}</div>
+            <p className="text-xs text-ink-2 line-clamp-3">{t.shortDescription}</p>
+            <div className="flex items-center gap-1 text-xs text-accent mt-2 font-semibold">
               Components & trade-offs <ChevronRight size={12} />
             </div>
           </button>
@@ -573,7 +576,7 @@ function AnesthesiaDetailModal({ item, onClose }: { item: AnesthesiaType; onClos
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
   return (
     <DetailModal onClose={onClose}>
-      <div className="flex items-start gap-4 p-5 border-b border-gray-200">
+      <div className="flex items-start gap-4 p-5 border-b border-line">
         <LibraryThumb
           folder="anesthesia"
           id={item.id}
@@ -584,11 +587,11 @@ function AnesthesiaDetailModal({ item, onClose }: { item: AnesthesiaType; onClos
           onZoom={(src, alt) => setZoom({ src, alt })}
         />
         <div className="flex-1">
-          <h2 className="text-xl font-bold text-gray-900">{item.name}</h2>
-          <div className="text-xs text-gray-500 capitalize">{item.category}</div>
-          <p className="text-sm text-gray-600 mt-2">{item.shortDescription}</p>
+          <h2 className="text-xl font-bold text-ink">{item.name}</h2>
+          <div className="text-xs text-ink-3 capitalize">{item.category}</div>
+          <p className="text-sm text-ink-2 mt-2">{item.shortDescription}</p>
         </div>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
+        <button onClick={onClose} className="text-ink-3 hover:text-ink-2">
           <X size={20} />
         </button>
       </div>
@@ -642,7 +645,7 @@ function LibraryThumb({
 
   return (
     <div
-      className={`rounded-lg overflow-hidden bg-gray-100 relative group ${
+      className={`rounded-lg overflow-hidden bg-sunken relative group ${
         clickable ? 'cursor-zoom-in' : ''
       }`}
       style={{ width: dim, height: dim }}
@@ -712,7 +715,7 @@ function Lightbox({
         <img
           src={src}
           alt={alt}
-          className="max-w-[95vw] max-h-[80vh] object-contain rounded shadow-2xl bg-white"
+          className="max-w-[95vw] max-h-[80vh] object-contain rounded shadow-2xl bg-surface"
         />
         <div className="mt-3 text-white/90 text-sm font-medium">{alt}</div>
         <div className="text-white/50 text-xs mt-0.5">
@@ -730,11 +733,11 @@ function Lightbox({
 function DetailModal({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl max-w-3xl w-full max-h-[85vh] overflow-y-auto shadow-2xl"
+        className="bg-surface rounded-xl max-w-3xl w-full max-h-[85vh] overflow-y-auto shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {children}
@@ -746,7 +749,7 @@ function DetailModal({ onClose, children }: { onClose: () => void; children: Rea
 const COLOR_CLASSES: Record<string, string> = {
   emerald: 'text-emerald-700 bg-emerald-50 border-emerald-200',
   rose: 'text-rose-700 bg-rose-50 border-rose-200',
-  blue: 'text-blue-700 bg-blue-50 border-blue-200',
+  blue: 'text-accent bg-blue-50 border-accent',
   amber: 'text-amber-700 bg-amber-50 border-amber-200',
 };
 
@@ -766,7 +769,7 @@ function DetailList({
   const ListTag = ordered ? 'ol' : 'ul';
   return (
     <div className={`rounded-lg border p-3 ${cls}`}>
-      <h3 className="text-xs font-bold uppercase tracking-wider mb-2">{title}</h3>
+      <h3 className="text-sm font-semibold mb-2">{title}</h3>
       <ListTag className={`text-sm space-y-1 ${ordered ? 'list-decimal pl-5' : 'list-disc pl-5'}`}>
         {items.map((it, i) => (
           <li key={i}>{it}</li>

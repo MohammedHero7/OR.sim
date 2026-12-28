@@ -12,13 +12,13 @@ interface ActionBtn {
 }
 
 const AIRWAY_ACTIONS: ActionBtn[] = [
-  { id: 'preoxygenate', label: 'Pre-Oxygenate', sublabel: '100% O2 × 3 min', icon: <Wind size={12} /> },
-  { id: 'mask_ventilate', label: 'Bag-Mask Ventilate', sublabel: 'BVM / CPAP', icon: <Wind size={12} /> },
+  { id: 'preoxygenate', label: 'Pre-oxygenate', sublabel: '100% O₂ × 3 min', icon: <Wind size={12} /> },
+  { id: 'mask_ventilate', label: 'Bag-mask ventilate', sublabel: 'BVM / CPAP', icon: <Wind size={12} /> },
   { id: 'intubate', label: 'Intubate', sublabel: 'Direct laryngoscopy', icon: <Wind size={12} />, disabled: (s) => s.isIntubated },
   { id: 'extubate', label: 'Extubate', sublabel: 'Remove ETT', disabled: (s) => !s.isIntubated },
-  { id: 'remove_mask', label: 'Remove Mask', disabled: (s) => !s.isMasked },
-  { id: 'surgical_airway', label: 'Surgical Airway', sublabel: 'Cricothyrotomy', urgent: true, icon: <AlertTriangle size={12} /> },
-  { id: 'needle_decompression', label: 'Needle Decompress', sublabel: '14g × 2nd ICS MCL', urgent: true },
+  { id: 'remove_mask', label: 'Remove mask', disabled: (s) => !s.isMasked },
+  { id: 'surgical_airway', label: 'Surgical airway', sublabel: 'Cricothyrotomy', urgent: true, icon: <AlertTriangle size={12} /> },
+  { id: 'needle_decompression', label: 'Needle decompress', sublabel: '14g × 2nd ICS MCL', urgent: true },
 ];
 
 const RESUS_ACTIONS: ActionBtn[] = [
@@ -42,11 +42,11 @@ export default function AirwayPanel() {
     <div className="space-y-4">
       {/* Airway controls */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-          <Wind size={12} className="text-emerald-400" />
-          Airway Management
+        <h3 className="text-sm font-semibold text-ink mb-2 flex items-center gap-1.5">
+          <Wind size={12} className="text-accent" />
+          Airway
         </h3>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
           {AIRWAY_ACTIONS.map((action) => {
             const isDisabled = action.disabled?.(patientState) ?? false;
             return (
@@ -54,17 +54,17 @@ export default function AirwayPanel() {
                 key={action.id}
                 onClick={() => !isDisabled && handleAction(action.id)}
                 disabled={isDisabled}
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-left transition-all text-xs
+                className={`or-focus flex min-h-[48px] items-center gap-2 px-3 py-2 rounded-md border text-left transition-colors text-[13px]
                   ${action.urgent
-                    ? 'border-red-500/30 bg-red-950/30 text-red-200 hover:bg-red-950/50 font-semibold'
-                    : 'border-white/10 bg-white/[0.03] text-gray-300 hover:bg-white/[0.06] hover:border-white/20'
+                    ? 'border-danger/40 bg-danger-soft text-danger hover:border-danger'
+                    : 'border-line-strong bg-surface text-ink hover:border-accent hover:bg-accent-soft'
                   }
-                  disabled:opacity-30 disabled:cursor-not-allowed`}
+                  disabled:opacity-45 disabled:pointer-events-none`}
               >
                 {action.icon && <span className="flex-shrink-0">{action.icon}</span>}
                 <div>
-                  <div className="font-medium leading-tight">{action.label}</div>
-                  {action.sublabel && <div className="text-xs opacity-60">{action.sublabel}</div>}
+                  <div className="font-semibold leading-tight">{action.label}</div>
+                  {action.sublabel && <div className="text-xs opacity-80">{action.sublabel}</div>}
                 </div>
               </button>
             );
@@ -74,20 +74,20 @@ export default function AirwayPanel() {
 
       {/* Resuscitation */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-          <Zap size={12} className="text-red-400" />
+        <h3 className="text-sm font-semibold text-ink mb-2 flex items-center gap-1.5">
+          <Zap size={12} className="text-danger" />
           Resuscitation
         </h3>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-3 gap-2">
           {RESUS_ACTIONS.map((action) => (
             <button
               key={action.id}
               onClick={() => handleAction(action.id)}
-              className="flex flex-col items-center gap-0.5 px-2 py-2.5 rounded-lg border border-red-500/30 bg-red-950/30 text-red-200 hover:bg-red-950/50 transition-colors text-center"
+              className="or-focus flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-2 py-2 rounded-md bg-danger text-white hover:bg-danger-dark transition-colors text-center"
             >
               {action.icon}
-              <span className="text-xs font-bold leading-tight">{action.label}</span>
-              {action.sublabel && <span className="text-xs opacity-60" style={{ fontSize: 10 }}>{action.sublabel}</span>}
+              <span className="text-sm font-bold leading-tight">{action.label}</span>
+              {action.sublabel && <span className="text-xs opacity-90">{action.sublabel}</span>}
             </button>
           ))}
         </div>
@@ -95,13 +95,13 @@ export default function AirwayPanel() {
 
       {/* Positioning */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Positioning</h3>
-        <div className="grid grid-cols-3 gap-1.5">
+        <h3 className="text-sm font-semibold text-ink mb-2 flex items-center gap-1.5">Positioning</h3>
+        <div className="grid grid-cols-3 xl:grid-cols-6 gap-2">
           {['Supine', 'Left Lateral', 'Prone', 'Trendelenburg', 'Reverse Trend.', 'Lithotomy'].map((pos) => (
             <button
               key={pos}
               onClick={() => logAction('positioning', `Patient positioned: ${pos}`)}
-              className="py-1.5 px-2 border border-white/10 bg-white/[0.02] rounded text-xs text-gray-400 hover:bg-white/[0.06] hover:border-white/20 hover:text-gray-200 transition-colors"
+              className="or-focus min-h-[40px] px-2 border border-line-strong bg-surface rounded-md text-[13px] text-ink-2 hover:border-accent hover:bg-accent-soft hover:text-ink transition-colors"
             >
               {pos}
             </button>

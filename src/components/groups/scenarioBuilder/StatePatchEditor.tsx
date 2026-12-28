@@ -44,13 +44,13 @@ export default function StatePatchEditor({ patch, onChange, reference, emptyText
 
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-lg border border-[rgba(148,196,189,0.14)]">
+      <div className="overflow-hidden rounded-lg border border-line">
         {entries.length === 0 ? (
-          <p className="px-4 py-5 text-center text-xs text-[#5E7A77]">{emptyText}</p>
+          <p className="px-4 py-5 text-center text-xs text-ink-3">{emptyText}</p>
         ) : (
-          <ul className="divide-y divide-[rgba(148,196,189,0.08)]">
+          <ul className="divide-y divide-line">
             {entries.map(([key, value]) => (
-              <li key={key} className="flex items-center gap-3 bg-[#0F1A1A] px-3 py-2">
+              <li key={key} className="flex items-center gap-3 bg-surface px-3 py-2">
                 <PatchRow keyName={key} value={value} reference={reference} onChange={(v) => setKey(key, v)} />
                 <button type="button" onClick={() => removeKey(key)} className={iconBtn} aria-label={`Remove ${key}`}>
                   <X size={14} />
@@ -116,8 +116,8 @@ function PatchRow({ keyName, value, reference, onChange }: {
     return (
       <>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm text-[#C4D8D5]">{nf.label}</div>
-          <div className="font-mono text-[10px] text-[#566F6C]">from {withUnit(formatValue(nf, ref), nf.unit)}</div>
+          <div className="truncate text-sm text-ink-2">{nf.label}</div>
+          <div className="tabular-nums text-[11px] text-ink-3">from {withUnit(formatValue(nf, ref), nf.unit)}</div>
         </div>
         <NumberInput
           compact
@@ -137,7 +137,7 @@ function PatchRow({ keyName, value, reference, onChange }: {
   if (keyName === 'rhythm') {
     return (
       <>
-        <div className="min-w-0 flex-1 text-sm text-[#C4D8D5]">Rhythm</div>
+        <div className="min-w-0 flex-1 text-sm text-ink-2">Rhythm</div>
         <Select compact className="w-56" ariaLabel="Rhythm" value={String(value)} onChange={onChange}>
           {RHYTHMS.map((r) => (
             <option key={r.id} value={r.id}>
@@ -151,9 +151,9 @@ function PatchRow({ keyName, value, reference, onChange }: {
   const ff = flagField(keyName);
   return (
     <>
-      <div className="min-w-0 flex-1 text-sm text-[#C4D8D5]">{ff?.label ?? keyName}</div>
-      <span className="font-mono text-[10px] uppercase text-[#6B8783]">{value ? 'On' : 'Off'}</span>
-      <Toggle checked={Boolean(value)} onChange={onChange} accent={ff?.group === 'crisis' ? '#FF5A66' : '#2FE08A'} />
+      <div className="min-w-0 flex-1 text-sm text-ink-2">{ff?.label ?? keyName}</div>
+      <span className="tabular-nums text-[11px] uppercase text-ink-3">{value ? 'On' : 'Off'}</span>
+      <Toggle checked={Boolean(value)} onChange={onChange} accent={ff?.group === 'crisis' ? '#BE1E2D' : '#0A6C7D'} />
     </>
   );
 }
